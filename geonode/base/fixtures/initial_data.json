@@ -224,7 +224,7 @@
         "model": "base.spatialrepresentationtype",
         "fields": {
             "is_choice": true,
-            "gn_description": "vector data is used to represent geographic data",
+            "gn_description": "Vector",
             "identifier": "vector",
             "description": "vector data is used to represent geographic data"
         }
@@ -234,7 +234,7 @@
         "model": "base.spatialrepresentationtype",
         "fields": {
             "is_choice": true,
-            "gn_description": "grid data is used to represent geographic data",
+            "gn_description": "Grid",
             "identifier": "grid",
             "description": "grid data is used to represent geographic data"
         }
@@ -244,7 +244,7 @@
         "model": "base.spatialrepresentationtype",
         "fields": {
             "is_choice": true,
-            "gn_description": "textual or tabular data is used to represent geographic data",
+            "gn_description": "Text table",
             "identifier": "textTable",
             "description": "textual or tabular data is used to represent geographic data"
         }
@@ -254,7 +254,7 @@
         "model": "base.spatialrepresentationtype",
         "fields": {
             "is_choice": true,
-            "gn_description": "triangulated irregular network",
+            "gn_description": "TIN / Triangulated irregular network",
             "identifier": "tin",
             "description": "triangulated irregular network"
         }
@@ -264,7 +264,7 @@
         "model": "base.spatialrepresentationtype",
         "fields": {
             "is_choice": true,
-            "gn_description": "three-dimensional view formed by the intersecting homologous rays of an overlapping pair of images",
+            "gn_description": "Stereo model",
             "identifier": "stereoModel",
             "description": "three-dimensional view formed by the intersecting homologous rays of an overlapping pair of images"
         }
@@ -274,7 +274,7 @@
         "model": "base.spatialrepresentationtype",
         "fields": {
             "is_choice": true,
-            "gn_description": "scene from a video recording",
+            "gn_description": "Video",
             "identifier": "video",
             "description": "scene from a video recording"
         }
