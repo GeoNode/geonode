@@ -18,6 +18,10 @@
 #########################################################################
 from unittest import mock
 
+from django.test import TestCase
+
+from geonode.base.models import Link
+from geonode.base.populate_test_data import create_single_dataset
 from geonode.harvesting.harvesters import wms
 from geonode.tests.base import GeoNodeBaseSimpleTestSupport
 
@@ -53,3 +57,55 @@ class WmsModuleTestCase(GeoNodeBaseSimpleTestSupport):
         with mock.patch.object(worker, "_get_data", return_value=data):
             harvested = worker.get_resource(harvestable_resource)
         self.assertIsNone(harvested.resource_descriptor.additional_parameters["store"])
+
+
+class WmsWfsLinkTestCase(TestCase):
+    old_wfs_url = "https://wms.example.org/geoserver/old/wfs"
+    new_wfs_url = "https://wms.example.org/geoserver/wfs"
+
+    def setUp(self):
+        self.dataset = create_single_dataset("bahra", workspace="remoteWorkspace")
+        self.worker = wms.OgcWmsHarvester("https://wms.example.org/geoserver/wms", 1)
+
+    def _describe_layer(self, attrs, ok=True):
+        attributes = " ".join(f'{k}="{v}"' for k, v in attrs.items())
+        content = f'<WMS_DescribeLayerResponse version="1.1.1"><LayerDescription name="bahra" {attributes}/></WMS_DescribeLayerResponse>'
+        response = mock.MagicMock(content=content.encode())
+        response.__bool__.return_value = ok
+        return mock.patch.object(self.worker, "wms_call", return_value=response)
+
+    def _wfs_urls(self):
+        return list(Link.objects.filter(resource=self.dataset, link_type="OGC:WFS").values_list("url", flat=True))
+
+    def _add_wfs_link(self):
+        Link.objects.create(
+            resource=self.dataset,
+            link_type="OGC:WFS",
+            name="OGC WFS: remoteWorkspace Service",
+            url=self.old_wfs_url,
+            extension="html",
+            mime="text/html",
+        )
+
+    def test_creates_wfs_link(self):
+        with self._describe_layer({"owsType": "WFS", "owsURL": self.new_wfs_url}):
+            self.worker._update_wfs_link(self.dataset)
+        self.assertEqual(self._wfs_urls(), [self.new_wfs_url])
+
+    def test_updates_existing_wfs_link(self):
+        self._add_wfs_link()
+        with self._describe_layer({"owsType": "WFS", "wfs": self.new_wfs_url}):
+            self.worker._update_wfs_link(self.dataset)
+        self.assertEqual(self._wfs_urls(), [self.new_wfs_url])
+
+    def test_removes_wfs_link_when_not_reported(self):
+        self._add_wfs_link()
+        with self._describe_layer({"owsType": "WCS", "owsURL": "https://wms.example.org/geoserver/wcs"}):
+            self.worker._update_wfs_link(self.dataset)
+        self.assertEqual(self._wfs_urls(), [])
+
+    def test_keeps_wfs_link_when_describe_layer_fails(self):
+        self._add_wfs_link()
+        with self._describe_layer({"owsType": "WCS"}, ok=False):
+            self.worker._update_wfs_link(self.dataset)
+        self.assertEqual(self._wfs_urls(), [self.old_wfs_url])
