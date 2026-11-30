@@ -58,6 +58,7 @@ from geonode.base.models import (
     ThesaurusKeyword,
     ThesaurusKeywordLabel,
     Thesaurus,
+    SpatialRepresentationType,
 )
 from geonode.groups.models import GroupProfile, GroupMember
 from geonode.metadata.models import SparseField
@@ -103,6 +104,8 @@ class MetadataApiTests(APITestCase):
         TopicCategory.objects.create(identifier="cat2", gn_description="fake category 2")
         self.license1 = License.objects.create(identifier="license1", name="fake license 1")
         self.license2 = License.objects.create(identifier="license2", name="fake license 2")
+        SpatialRepresentationType.objects.create(identifier="spatial1", gn_description="fake spatial type 1")
+        SpatialRepresentationType.objects.create(identifier="spatial2", gn_description="fake spatial type 2")
         Region.objects.create(code="fake_code_1", name="fake name 1")
         Region.objects.create(code="fake_code_2", name="fake name 2")
         HierarchicalKeyword.objects.create(name="fake_keyword_1", slug="fake keyword 1")
@@ -345,6 +348,46 @@ class MetadataApiTests(APITestCase):
 
         self.url = reverse("metadata_autocomplete_categories")
         response = self.client.get(self.url, {"q": "A missing category"})
+
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual(len(results), 0)
+
+    # Tests for spatial representation types autocomplete
+    def test_spatial_representation_types_autocomplete_no_query(self):
+        """
+        Test the response when no query parameter is provided
+        """
+
+        self.url = reverse("metadata_autocomplete_spatial_representation_types")
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual(len(results), 2)
+        self.assertIn({"id": "spatial1", "label": _("fake spatial type 1")}, results)
+        self.assertIn({"id": "spatial2", "label": _("fake spatial type 2")}, results)
+
+    def test_spatial_representation_types_autocomplete_with_query_one_match(self):
+        """
+        Test partial matches for the query parameter
+        """
+
+        self.url = reverse("metadata_autocomplete_spatial_representation_types")
+        response = self.client.get(self.url, {"q": "fake spatial type 2"})
+
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        self.assertEqual(len(results), 1)
+        self.assertIn({"id": "spatial2", "label": _("fake spatial type 2")}, results)
+
+    def test_spatial_representation_types_autocomplete_with_query_no_match(self):
+        """
+        Test when no results match the query parameter
+        """
+
+        self.url = reverse("metadata_autocomplete_spatial_representation_types")
+        response = self.client.get(self.url, {"q": "A missing spatial type"})
 
         self.assertEqual(response.status_code, 200)
         results = response.json()["results"]
