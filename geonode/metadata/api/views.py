@@ -32,7 +32,14 @@ from django.utils.translation import get_language, gettext as _
 from django.db.models import Q
 
 from geonode.base.api.permissions import UserHasPerms
-from geonode.base.models import ResourceBase, ThesaurusKeyword, ThesaurusKeywordLabel, TopicCategory, License
+from geonode.base.models import (
+    ResourceBase,
+    ThesaurusKeyword,
+    ThesaurusKeywordLabel,
+    TopicCategory,
+    License,
+    SpatialRepresentationType,
+)
 from geonode.base.utils import remove_country_from_languagecode
 from geonode.base.views import LinkedResourcesAutocomplete, RegionAutocomplete, HierarchicalKeywordAutocomplete
 from geonode.catalogue.models import update_csw_metadata
@@ -279,6 +286,24 @@ def tkeywords_autocomplete(request: WSGIRequest, thesaurusid):
 
 def categories_autocomplete(request: WSGIRequest):
     qs = TopicCategory.objects.order_by("gn_description")
+
+    if q := request.GET.get("q", None):
+        qs = qs.filter(gn_description__icontains=q)
+
+    ret = []
+    for record in qs.all():
+        ret.append(
+            {
+                "id": record.identifier,
+                "label": _(record.gn_description),
+            }
+        )
+
+    return JsonResponse({"results": ret})
+
+
+def spatial_representation_types_autocomplete(request: WSGIRequest):
+    qs = SpatialRepresentationType.objects.order_by("identifier")
 
     if q := request.GET.get("q", None):
         qs = qs.filter(gn_description__icontains=q)

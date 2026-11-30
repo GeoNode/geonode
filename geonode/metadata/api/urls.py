@@ -68,5 +68,10 @@ urlpatterns = router.urls + [
         views.licenses_autocomplete,
         name="metadata_autocomplete_licenses",
     ),
+    path(
+        r"metadata/autocomplete/spatial_representation_types",
+        views.spatial_representation_types_autocomplete,
+        name="metadata_autocomplete_spatial_representation_types",
+    ),
     # path(r"metadata/autocomplete/users", login_required(ProfileAutocomplete.as_view()), name="metadata_autocomplete_users"),
 ]
