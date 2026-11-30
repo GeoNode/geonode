@@ -108,7 +108,7 @@ class HandlersTests(GeoNodeBaseTestSupport):
             identifier="fake_restrictions", description="a detailed description"
         )
         self.spatial_repr = SpatialRepresentationType.objects.create(
-            identifier="fake_spatial_repr", description="a detailed description"
+            identifier="fake_spatial_repr", gn_description="a fake label", description="a detailed description"
         )
 
         # Create instances for thesaurus
@@ -613,34 +613,29 @@ class HandlersTests(GeoNodeBaseTestSupport):
         # Assert that the deserialized value is the correct model instance
         self.assertIsNone(deserialized_value)
 
-    def test_spatial_repr_type_subhandler_update_subschema(self):
+    @patch("geonode.metadata.handlers.base.reverse")
+    def test_spatial_repr_type_subhandler_update_subschema(self, mocked_endpoint):
         """
         Test for the update_subschema of the SpatialRepresentationTypeSubHandler.
-        An instance of the SpatialRepresentationType model has been created
         """
 
+        mocked_endpoint.return_value = "/mocked_url"
+
         subschema = {
-            "type": "string",
+            "type": "object",
             "title": "spatial representation type",
             "description": "method used to represent geographic information in the dataset.",
-            "maxLength": 255,
+            "properties": {"id": {"type": "string"}, "label": {"type": "string"}},
+            "required": ["id"],
         }
 
-        # Delete all the SpatialRepresentationType models except the "fake_spatial_repr"
-        fake_spatial_repr = SpatialRepresentationType.objects.get(identifier="fake_spatial_repr")
-        SpatialRepresentationType.objects.exclude(identifier=fake_spatial_repr.identifier).delete()
-
-        # Call the update_subschema method with the real database data
+        # Call the update_subschema method
         SpatialRepresentationTypeSubHandler.update_subschema(subschema, lang="en")
 
-        # Assertions
-        self.assertIn("oneOf", subschema)
-        self.assertEqual(len(subschema["oneOf"]), 1)
-
-        # Check that each entry in "oneOf" contains the expected "const", "title", and "description"
-        self.assertEqual(subschema["oneOf"][0]["const"], "fake_spatial_repr")
-        self.assertEqual(subschema["oneOf"][0]["title"], "fake_spatial_repr")
-        self.assertEqual(subschema["oneOf"][0]["description"], "a detailed description")
+        # Assert changes to the subschema
+        self.assertIn("ui:options", subschema)
+        self.assertIn("geonode-ui:autocomplete", subschema["ui:options"])
+        self.assertEqual(subschema["ui:options"]["geonode-ui:autocomplete"], mocked_endpoint.return_value)
 
     def test_spatial_repr_type_subhandler_serialize_with_existed_db_value(self):
         """
@@ -651,8 +646,9 @@ class HandlersTests(GeoNodeBaseTestSupport):
         # Test the case where the db_value is a model instance
         serialized_value = SpatialRepresentationTypeSubHandler.serialize(self.spatial_repr)
 
-        # Assert that the serialize method returns the identifier
-        self.assertEqual(serialized_value, self.spatial_repr.identifier)
+        expected_value = {"id": self.spatial_repr.identifier, "label": _(self.spatial_repr.gn_description)}
+
+        self.assertEqual(serialized_value, expected_value)
 
     def test_spatial_repr_type_subhandler_serialize_with_non_existed_db_value(self):
         """
@@ -665,8 +661,8 @@ class HandlersTests(GeoNodeBaseTestSupport):
 
         serialized_value = SpatialRepresentationTypeSubHandler.serialize(non_spatial_repr_value)
 
-        # Assert that the serialize method returns the input value unchanged
-        self.assertEqual(serialized_value, non_spatial_repr_value)
+        # Assert that the serialize method returns None for an undecodable value
+        self.assertIsNone(serialized_value)
 
     def test_spatial_repr_type_subhandler_deserialize(self):
         """
@@ -674,14 +670,14 @@ class HandlersTests(GeoNodeBaseTestSupport):
         An instance of this model has been created initial setup
         """
 
-        field_value = "fake_spatial_repr"
+        field_value = {"id": "fake_spatial_repr", "label": "a fake label"}
 
         # Call the method using the "fake_category" identifier from the created instance
         deserialized_value = SpatialRepresentationTypeSubHandler.deserialize(field_value)
 
         # Assert that the deserialized value is the correct model instance
         self.assertEqual(deserialized_value, self.spatial_repr)
-        self.assertEqual(deserialized_value.identifier, field_value)
+        self.assertEqual(deserialized_value.identifier, field_value["id"])
 
     def test_spatial_repr_type_subhandler_deserialize_with_invalid_data(self):
         """
