@@ -1,0 +1,9 @@
+openapi: 3.0.3
+info:
+  title: GeoNode API v3
+  version: 3.0.0
+  description: 'Version 3 of the GeoNode REST API. Plain Django REST Framework: field
+    selection is the single `fields` query parameter, and a trailing slash is required
+    on every path.'
+paths: {}
+components: {}
