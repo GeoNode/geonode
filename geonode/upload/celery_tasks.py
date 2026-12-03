@@ -1007,7 +1007,8 @@ def dynamic_model_error_callback(*args, **kwargs):
     Revert eventually the import in ogr2ogr or the creation of the model in case of failing.
     In case of replace the table belongs to the existing dataset, so it must not be dropped
     """
-    execution_id, *_, alternate = args[0].args
+    alternate = args[0].args[-1]
+    execution_id = get_uuid(args[0].args)
     exec_obj = ExecutionRequest.objects.filter(exec_id=execution_id).first()
     if exec_obj and exec_obj.action == ira.REPLACE.value:
         return "error"

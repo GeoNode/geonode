@@ -702,6 +702,9 @@ class BaseVectorFileHandler(BaseHandler):
         dynamic_schema_exists = dynamic_schema.exists()
         dataset_exists = available_dataset.exists()
 
+        if should_be_overwritten and not dataset_exists:
+            raise ImportException("The dataset selected for the replace does not exist")
+
         # evaluate if the user has the correct permissions for the resource.
         # if can "edit" / manage the resource, it should be able to replace it
         if should_be_overwritten and dataset_exists:
