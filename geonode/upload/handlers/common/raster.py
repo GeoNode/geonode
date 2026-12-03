@@ -246,7 +246,8 @@ class BaseRasterFileHandler(BaseHandler):
 
     @staticmethod
     def perform_last_step(execution_id):
-        BaseHandler.perform_last_step(execution_id=execution_id)
+        _exec = BaseHandler.perform_last_step(execution_id=execution_id)
+        BaseHandler.remove_temporary_file(_exec)
 
     def extract_resource_to_publish(self, files, action, layer_name, alternate, **kwargs):
         if action == exa.COPY.value:
@@ -564,9 +565,12 @@ class BaseRasterFileHandler(BaseHandler):
     def _import_resource_rollback(self, exec_id, istance_name=None, *args, **kwargs):
         """
         In the raster, this step just generate the alternate, no real action
-        are done on the database
+        are done on the database. We only remove the uploaded temporary files.
         """
-        pass
+        try:
+            BaseHandler.remove_temporary_file(orchestrator.get_execution_object(exec_id=exec_id))
+        except Exception as e:
+            logger.warning(f"Failed to remove temporary files during rollback: {e}")
 
     def _publish_resource_rollback(self, exec_id, instance_name=None, *args, **kwargs):
         """
