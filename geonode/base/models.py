@@ -967,6 +967,7 @@ class ResourceBase(PolymorphicModel, PermissionLevelMixin, ItemBase):
 
     @property
     def can_have_wfs_links(self):
+        """Whether WFS links can be built from `ows_url`; remote layers may still get one from their harvester."""
         return self.subtype in {"vector", "tabular"}
 
     @property

@@ -1335,7 +1335,10 @@ def set_resource_default_links(instance, layer, prune=False, **kwargs):
     # Prune old links
     if prune:
         logger.debug(" -- Resource Links[Prune old links]...")
-        _def_link_types = ("data", "image", "original", "html", "OGC:WMS", "OGC:WFS", "OGC:WCS")
+        _def_link_types = ["data", "image", "original", "html", "OGC:WMS", "OGC:WCS"]
+        # Only prune the WFS link when it is rebuilt below, harvesters may own it otherwise (e.g. WMS DescribeLayer)
+        if instance.can_have_wfs_links:
+            _def_link_types.append("OGC:WFS")
         Link.objects.filter(resource=instance.resourcebase_ptr, link_type__in=_def_link_types).delete()
         logger.debug(" -- Resource Links[Prune old links]...done!")
 
