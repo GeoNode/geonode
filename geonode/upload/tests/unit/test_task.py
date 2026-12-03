@@ -32,6 +32,7 @@ from geonode.upload.celery_tasks import (
     copy_geonode_resource,
     create_dynamic_structure,
     create_geonode_resource,
+    dynamic_model_error_callback,
     import_orchestrator,
     import_resource,
     orchestrator,
@@ -41,6 +42,7 @@ from geonode.upload.celery_tasks import (
 from geonode.resource.models import ExecutionRequest
 from geonode.layers.models import Dataset
 from geonode.resource.enumerator import ExecutionRequestAction
+from geonode.upload.utils import ImporterRequestAction
 from geonode.base.models import ResourceBase
 from geonode.base.populate_test_data import create_single_dataset
 from geonode.assets.handlers import asset_handler_registry
@@ -613,6 +615,43 @@ class TestDynamicModelSchema(TransactionImporterBaseTestSupport):
                 "store_spatial_files": True,
             },
         )
+
+    def _call_dynamic_model_error_callback(self, action):
+        """
+        Simulate the link_error of a failed import_with_ogr2ogr task:
+        its first argument is the execution_id and the last one the alternate
+        """
+        ExecutionRequest.objects.filter(exec_id=self.exec_id).update(action=action)
+        schema = ModelSchema.objects.create(name="callback_table", db_name="datastore", db_table_name="callback_table")
+        failed_task_request = MagicMock()
+        failed_task_request.args = [str(self.exec_id), {}, "callback_table", "handler", True, "callback_table"]
+        with patch("geonode.upload.celery_tasks.drop_dynamic_model_schema") as drop_schema:
+            result = dynamic_model_error_callback(failed_task_request)
+        self.assertEqual("error", result)
+        return drop_schema, schema
+
+    def test_dynamic_model_error_callback_failed_replace_keeps_existing_table(self):
+        drop_schema, _ = self._call_dynamic_model_error_callback(ImporterRequestAction.REPLACE.value)
+
+        drop_schema.assert_not_called()
+
+    def test_dynamic_model_error_callback_failed_upload_drops_new_table(self):
+        drop_schema, schema = self._call_dynamic_model_error_callback(ExecutionRequestAction.IMPORT.value)
+
+        drop_schema.assert_called_once_with(schema)
+
+    def test_dynamic_model_error_callback_works_with_a_single_task_argument(self):
+        """
+        Handlers can override the tasks linked to the callback, so it must not
+        rely on the failed task having more than one positional argument
+        """
+        failed_task_request = MagicMock()
+        failed_task_request.args = [str(self.exec_id)]
+        with patch("geonode.upload.celery_tasks.drop_dynamic_model_schema") as drop_schema:
+            result = dynamic_model_error_callback(failed_task_request)
+
+        self.assertEqual("error", result)
+        drop_schema.assert_not_called()
 
     def test_create_dynamic_structure_should_raise_error_if_schema_is_not_available(
         self,
