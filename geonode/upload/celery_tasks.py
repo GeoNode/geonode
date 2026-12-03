@@ -30,6 +30,7 @@ from dynamic_models.exceptions import DynamicModelError, InvalidFieldNameError
 from dynamic_models.models import FieldSchema, ModelSchema
 from geonode.base.models import ResourceBase
 from geonode.resource.enumerator import ExecutionRequestAction as exa
+from geonode.resource.models import ExecutionRequest
 from geonode.upload.api.exceptions import (
     CopyResourceException,
     InvalidInputFileException,
@@ -1002,8 +1003,15 @@ def rollback(self, *args, **kwargs):
 
 @importer_app.task(name="dynamic_model_error_callback")
 def dynamic_model_error_callback(*args, **kwargs):
-    # revert eventually the import in ogr2ogr or the creation of the model in case of failing
-    alternate = args[0].args[-1]
+    """
+    Revert eventually the import in ogr2ogr or the creation of the model in case of failing.
+    In case of replace the table belongs to the existing dataset, so it must not be dropped
+    """
+    execution_id, *_, alternate = args[0].args
+    exec_obj = ExecutionRequest.objects.filter(exec_id=execution_id).first()
+    if exec_obj and exec_obj.action == ira.REPLACE.value:
+        return "error"
+
     schema_model = ModelSchema.objects.filter(name=alternate).first()
     if schema_model:
         drop_dynamic_model_schema(schema_model)
