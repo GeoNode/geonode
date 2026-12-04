@@ -38,7 +38,7 @@ def restore_original_descriptions(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("base", "0102_alter_resourcebase_options"),
+        ("base", "0103_linkedresource_relation_type"),
     ]
 
     operations = [

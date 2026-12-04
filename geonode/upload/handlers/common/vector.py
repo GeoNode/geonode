@@ -300,6 +300,21 @@ class BaseVectorFileHandler(BaseHandler):
         return options
 
     @staticmethod
+    def get_table_crs(table_name: str) -> Optional[str]:
+        """Return the CRS of the geometry column of a datastore table (e.g. 'EPSG:4269'), None if not found."""
+        schema = ModelSchema.objects.filter(name=table_name).first()
+        db_name = schema.db_name if schema else os.getenv("DEFAULT_BACKEND_DATASTORE", "datastore")
+        with connections[db_name].cursor() as cursor:
+            cursor.execute(
+                "SELECT s.auth_name || ':' || s.auth_srid FROM geometry_columns g "
+                "JOIN spatial_ref_sys s ON s.srid = g.srid "
+                "WHERE g.f_table_name = %s AND s.auth_name IS NOT NULL LIMIT 1",
+                [table_name],
+            )
+            row = cursor.fetchone()
+        return row[0] if row else None
+
+    @staticmethod
     def copy_table_with_ogr2ogr(original_table_name: str, new_table_name: str, db_name: Optional[str] = None):
         """
         Copies a old existing table to new table using ogr2ogr.
@@ -422,12 +437,12 @@ class BaseVectorFileHandler(BaseHandler):
 
     def extract_resource_to_publish(self, files, action, layer_name, alternate, **kwargs):
         if action == exa.COPY.value:
-            return [
-                {
-                    "name": alternate,
-                    "crs": ResourceBase.objects.filter(alternate=kwargs.get("original_dataset_alternate")).first().srid,
-                }
-            ]
+            # ResourceBase.srid is metadata and can be changed by the metadata handlers:
+            # the copied table tells the actual CRS of the data
+            crs = self.get_table_crs(alternate)
+            if not crs:
+                crs = ResourceBase.objects.filter(alternate=kwargs.get("original_dataset_alternate")).first().srid
+            return [{"name": alternate, "crs": crs}]
 
         layers = self._select_valid_layers(self.open_source_file(files), filter_layer=layer_name)
         if not layers:
@@ -470,6 +485,7 @@ class BaseVectorFileHandler(BaseHandler):
         layer_names = []
         alternates = []
         task_name = "geonode.upload.import_resource"
+        should_be_overwritten = _exec.action == ira.REPLACE.value
 
         try:
             if len(layers) == 0:
@@ -481,7 +497,6 @@ class BaseVectorFileHandler(BaseHandler):
                 layer = self._extract_layer(gdal_layer)
                 layer_name = self.fixup_name(layer.GetName())
 
-                should_be_overwritten = _exec.action == ira.REPLACE.value
                 # should_be_imported check if the user+layername already exists or not
                 if (
                     should_be_imported(
@@ -550,10 +565,11 @@ class BaseVectorFileHandler(BaseHandler):
 
         except Exception as e:
             logger.error(e)
-            if dynamic_model:
+            if dynamic_model and not should_be_overwritten:
                 """
                 In case of fail, we want to delete the dynamic_model schema and his field
-                to keep the DB in a consistent state
+                to keep the DB in a consistent state. In case of replace the dynamic_model
+                points to the table of the existing dataset, so it must not be dropped
                 """
                 drop_dynamic_model_schema(dynamic_model)
             raise e
@@ -667,7 +683,7 @@ class BaseVectorFileHandler(BaseHandler):
             available_dataset = Dataset.objects.filter(pk=resource_pk)
             user_dataset = available_dataset.first()
             if user_dataset:
-                dynamic_schema = ModelSchema.objects.filter(name__iexact=user_dataset.name)
+                dynamic_schema = ModelSchema.objects.filter(name__iexact=user_dataset.alternate.split(":")[-1])
             else:
                 dynamic_schema = ModelSchema.objects.none()
         else:
@@ -676,6 +692,9 @@ class BaseVectorFileHandler(BaseHandler):
 
         dynamic_schema_exists = dynamic_schema.exists()
         dataset_exists = available_dataset.exists()
+
+        if should_be_overwritten and not dataset_exists:
+            raise ImportException("The dataset selected for the replace does not exist")
 
         # evaluate if the user has the correct permissions for the resource.
         # if can "edit" / manage the resource, it should be able to replace it
@@ -692,13 +711,32 @@ class BaseVectorFileHandler(BaseHandler):
                     f"'edit' or 'manage' permission is required."
                 )
 
-        if dataset_exists and dynamic_schema_exists and should_be_overwritten:
+        if dataset_exists and should_be_overwritten:
             """
-            If the user has a dataset, the dynamic model has already been created and is in overwrite mode,
-            we just take the dynamic_model to overwrite the existing one
+            If the user has a dataset and is in overwrite mode, we take the dynamic_model
+            to overwrite the existing one. If the dynamic model has not been created before,
+            we create it for the existing dataset table
             """
-            dynamic_schema = dynamic_schema.get()
+            if not self.can_overwrite(_exec_obj, available_dataset.first()):
+                raise ImportException("Cannot override a raster dataset with a vector one")
+
             layer_name = available_dataset.first().alternate.split(":")[-1]
+            if dynamic_schema_exists:
+                dynamic_schema = dynamic_schema.get()
+            else:
+                logger.warning(
+                    f"No ModelSchema found for dataset '{layer_name}'. Creating it so that the replace "
+                    f"targets the existing table for execution {execution_id}."
+                )
+                # the table already exists, so the dynamic model must never manage it
+                dynamic_schema, _ = ModelSchema.objects.get_or_create(
+                    name=layer_name,
+                    defaults={
+                        "db_name": "datastore",
+                        "managed": False,
+                        "db_table_name": layer_name,
+                    },
+                )
 
         elif not dataset_exists and not dynamic_schema_exists:
             """
@@ -720,14 +758,10 @@ class BaseVectorFileHandler(BaseHandler):
                     f"(e.g. .shp vs .zip). Reusing the existing schema for execution {execution_id}."
                 )
 
-        elif (
-            (not dataset_exists and dynamic_schema_exists)
-            or (dataset_exists and dynamic_schema_exists and not should_be_overwritten)
-            or (dataset_exists and not dynamic_schema_exists)
-        ):
+        else:
             """
-            The layer should not be overwritten so we append the UUID
-            to the layer name to let it proceed to the next steps
+            The layer should not be overwritten (or a dynamic model with the same name already exists)
+            so we append the UUID to the layer name to let it proceed to the next steps
             """
             layer_name = create_alternate(layer_name, execution_id)
             dynamic_schema, _ = ModelSchema.objects.get_or_create(
@@ -736,8 +770,6 @@ class BaseVectorFileHandler(BaseHandler):
                 managed=is_dynamic_model_managed,
                 db_table_name=layer_name,
             )
-        else:
-            raise ImportException("Error during the upload of the gpkg file. The dataset does not exists")
 
         # define standard field mapping from ogr to django
         dynamic_model, celery_group = self.create_dynamic_model_fields(

@@ -22,11 +22,13 @@ import uuid
 from celery.canvas import Signature
 from celery import group
 from django.conf import settings
+from django.db import connections
 from django.test import TestCase
 from django.urls import reverse
 from mock import MagicMock, patch
 from geonode.upload.api.exceptions import ImportException, UpsertException
 from geonode.upload.handlers.common.vector import BaseVectorFileHandler, import_with_ogr2ogr
+from geonode.upload.handlers.utils import create_alternate
 from django.contrib.auth import get_user_model
 from geonode.upload import project_dir
 from geonode.upload.handlers.geojson.handler import GeoJsonFileHandler
@@ -48,7 +50,7 @@ from geonode.resource.registry import dataset_manager
 from geonode.security.registry import permissions_registry
 from geonode.groups.models import GroupProfile
 from geonode.base.models import ResourceBase, Region, Thesaurus, ThesaurusKeyword
-from geonode.layers.models import Attribute
+from geonode.layers.models import Attribute, Dataset
 
 
 class TestBaseVectorFileHandler(TestCase):
@@ -200,6 +202,25 @@ class TestBaseVectorFileHandler(TestCase):
 
         self.assertEqual(new_resource, result)
         mock_registry.get_for_instance.assert_not_called()
+
+    def test_get_table_crs_reads_the_geometry_column(self):
+        with connections["datastore"].cursor() as cursor:
+            cursor.execute("CREATE TABLE table_crs_check (id integer, geom geometry(Point, 4269))")
+        self.assertEqual("EPSG:4269", self.handler.get_table_crs("table_crs_check"))
+        self.assertIsNone(self.handler.get_table_crs("table_crs_missing"))
+
+    def test_extract_resource_to_publish_copy_uses_the_table_crs(self):
+        # a metadata handler can store a srid which does not describe the data
+        ResourceBase.objects.filter(pk=self.layer.pk).update(srid="4326")
+        kwargs = {"original_dataset_alternate": self.layer.alternate}
+
+        with patch.object(BaseVectorFileHandler, "get_table_crs", return_value="EPSG:4269"):
+            resources = self.handler.extract_resource_to_publish({}, exa.COPY.value, None, "layer_copy", **kwargs)
+        self.assertEqual([{"name": "layer_copy", "crs": "EPSG:4269"}], resources)
+
+        with patch.object(BaseVectorFileHandler, "get_table_crs", return_value=None):
+            resources = self.handler.extract_resource_to_publish({}, exa.COPY.value, None, "layer_copy", **kwargs)
+        self.assertEqual([{"name": "layer_copy", "crs": "4326"}], resources)
 
     def test_create_error_log(self):
         """
@@ -385,6 +406,122 @@ class TestBaseVectorFileHandler(TestCase):
         ModelSchema.objects.create(name="stazioni_metropolitana", db_name="datastore", managed=True)
         self._assert_test_result(overwrite=False)
 
+    def _setup_dynamic_model_for_existing_dataset(
+        self, dataset_table_name, should_be_overwritten, subtype=None, dataset_name=None, extra_input_params=None
+    ):
+        """
+        Create a dataset with the given table name, then call setup_dynamic_model with resource_pk
+        pointing to it and the valid gpkg (layer 'stazioni_metropolitana') as the uploaded file
+        """
+        exec_id = orchestrator.create_execution_request(
+            user=self.user,
+            func_name="funct1",
+            step="step",
+            input_params={"files": self.valid_files, "skip_existing_layer": False},
+        )
+        self.addCleanup(lambda: ExecutionRequest.objects.filter(exec_id=exec_id).delete())
+        resource = self.handler.create_geonode_resource(dataset_table_name, dataset_table_name, str(exec_id))
+        if subtype:
+            ResourceBase.objects.filter(pk=resource.pk).update(subtype=subtype)
+        if dataset_name:
+            Dataset.objects.filter(pk=resource.pk).update(name=dataset_name)
+        ExecutionRequest.objects.filter(exec_id=exec_id).update(
+            input_params={
+                "files": self.valid_files,
+                "skip_existing_layer": False,
+                "resource_pk": resource.pk,
+                **(extra_input_params or {}),
+            }
+        )
+        layers = ogr.Open(self.valid_gpkg)
+        dynamic_model, layer_name, _ = self.handler.setup_dynamic_model(
+            layer=[x for x in layers][0],
+            execution_id=str(exec_id),
+            should_be_overwritten=should_be_overwritten,
+            username=self.user,
+        )
+        return exec_id, dynamic_model, layer_name
+
+    def test_setup_dynamic_model_replace_dataset_without_modelschema_targets_existing_table(self):
+        """
+        Replacing a dataset that has no ModelSchema (e.g. legacy dataset, restored backup, updatelayers)
+        must target the existing table and create the missing ModelSchema for it,
+        instead of publishing a new layer under a generated alternate
+        """
+        self.assertFalse(ModelSchema.objects.filter(name__iexact="legacy_dataset").exists())
+
+        _, dynamic_model, layer_name = self._setup_dynamic_model_for_existing_dataset(
+            "legacy_dataset", should_be_overwritten=True
+        )
+
+        self.assertEqual("legacy_dataset", layer_name)
+        self.assertEqual("legacy_dataset", dynamic_model.name)
+        self.assertEqual("legacy_dataset", dynamic_model.db_table_name)
+        self.assertEqual("datastore", dynamic_model.db_name)
+        self.assertFalse(ModelSchema.objects.filter(name__startswith="stazioni_metropolitana_").exists())
+
+    def test_setup_dynamic_model_replace_dataset_without_modelschema_creates_unmanaged_schema(self):
+        """
+        The table of the dataset already exists, so the ModelSchema created for the replace
+        must never be managed, even if the execution asks for a managed dynamic model
+        """
+        _, dynamic_model, _ = self._setup_dynamic_model_for_existing_dataset(
+            "legacy_dataset", should_be_overwritten=True, extra_input_params={"is_dynamic_model_managed": True}
+        )
+
+        self.assertFalse(dynamic_model.managed)
+
+    def test_setup_dynamic_model_replace_dataset_name_different_from_alternate(self):
+        """
+        The ModelSchema is looked up by the table name (alternate) of the dataset, not by its name.
+        A ModelSchema matching the dataset name belongs to another table and must not be used
+        """
+        decoy_schema = ModelSchema.objects.create(name="decoy_name", db_name="datastore", db_table_name="decoy_name")
+
+        _, dynamic_model, layer_name = self._setup_dynamic_model_for_existing_dataset(
+            "legacy_dataset", should_be_overwritten=True, dataset_name="decoy_name"
+        )
+
+        self.assertEqual("legacy_dataset", layer_name)
+        self.assertEqual("legacy_dataset", dynamic_model.name)
+        self.assertNotEqual(decoy_schema.pk, dynamic_model.pk)
+        decoy_schema.refresh_from_db()
+        self.assertEqual("decoy_name", decoy_schema.db_table_name)
+
+    def test_setup_dynamic_model_replace_dataset_with_modelschema_reuses_it(self):
+        schema = ModelSchema.objects.create(name="legacy_dataset", db_name="datastore", db_table_name="legacy_dataset")
+
+        _, dynamic_model, layer_name = self._setup_dynamic_model_for_existing_dataset(
+            "legacy_dataset", should_be_overwritten=True
+        )
+
+        self.assertEqual("legacy_dataset", layer_name)
+        self.assertEqual(schema.pk, dynamic_model.pk)
+        self.assertEqual(1, ModelSchema.objects.filter(name__iexact="legacy_dataset").count())
+
+    def test_setup_dynamic_model_replace_raster_dataset_with_vector_is_rejected(self):
+        """
+        A vector file cannot replace a raster dataset: the replace must fail before
+        any ModelSchema is created or the raster layer is touched
+        """
+        with self.assertRaises(ImportException):
+            self._setup_dynamic_model_for_existing_dataset(
+                "raster_dataset", should_be_overwritten=True, subtype="raster"
+            )
+
+        self.assertFalse(ModelSchema.objects.filter(name__iexact="raster_dataset").exists())
+        self.assertFalse(ModelSchema.objects.filter(name__startswith="stazioni_metropolitana_").exists())
+
+    def test_setup_dynamic_model_existing_dataset_without_modelschema_no_replace_uses_new_alternate(self):
+        exec_id, dynamic_model, layer_name = self._setup_dynamic_model_for_existing_dataset(
+            "legacy_dataset", should_be_overwritten=False
+        )
+
+        expected_alternate = create_alternate("stazioni_metropolitana", str(exec_id))
+        self.assertEqual(expected_alternate, layer_name)
+        self.assertEqual(expected_alternate, dynamic_model.name)
+        self.assertFalse(ModelSchema.objects.filter(name__iexact="legacy_dataset").exists())
+
     def _assert_test_result(self, overwrite=False):
         try:
             # Prepare the test
@@ -426,6 +563,48 @@ class TestBaseVectorFileHandler(TestCase):
         finally:
             if exec_id:
                 ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+
+    def _run_failing_import_resource(self, action):
+        """
+        Run import_resource with a failure happening after setup_dynamic_model
+        has selected the dynamic model, and return the mocked drop_dynamic_model_schema
+        """
+        exec_id = orchestrator.create_execution_request(
+            user=self.user,
+            func_name="funct1",
+            step="step",
+            action=action,
+            input_params={"files": self.valid_files, "skip_existing_layer": False},
+        )
+        self.addCleanup(lambda: ExecutionRequest.objects.filter(exec_id=exec_id).delete())
+        dynamic_model = MagicMock()
+        dynamic_model.name = "existing_table"
+        with (
+            patch.object(self.handler, "get_ogr2ogr_driver", return_value=ogr.GetDriverByName("GPKG")),
+            patch("geonode.upload.handlers.common.vector.should_be_imported", return_value=True),
+            patch.object(
+                self.handler, "setup_dynamic_model", return_value=(dynamic_model, "existing_table", MagicMock())
+            ),
+            patch.object(self.handler, "get_ogr2ogr_task_group", side_effect=Exception("celery broker unreachable")),
+            patch("geonode.upload.handlers.common.vector.drop_dynamic_model_schema") as drop_schema,
+        ):
+            with self.assertRaises(Exception):
+                self.handler.import_resource(files=self.valid_files, execution_id=str(exec_id))
+        return drop_schema, dynamic_model
+
+    def test_import_resource_failed_replace_keeps_existing_table(self):
+        """
+        In case of replace the dynamic model points to the table of the existing dataset,
+        so a failure must not drop it
+        """
+        drop_schema, _ = self._run_failing_import_resource(action=ira.REPLACE.value)
+
+        drop_schema.assert_not_called()
+
+    def test_import_resource_failed_upload_drops_new_table(self):
+        drop_schema, dynamic_model = self._run_failing_import_resource(action=exa.IMPORT.value)
+
+        drop_schema.assert_called_once_with(dynamic_model)
 
     @patch("geonode.upload.handlers.common.vector.BaseVectorFileHandler.get_ogr2ogr_driver")
     @patch("geonode.upload.handlers.common.vector.chord")
