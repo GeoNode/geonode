@@ -548,7 +548,7 @@ class BaseRasterFileHandler(BaseHandler):
 
         [create_link(new_resource, asset) for asset in assets_to_link]
         # the raster clone does not go through the resource manager copy()
-        LinkedResource.copy_links(resource, new_resource)
+        LinkedResource.copy_links(resource, new_resource, user=_exec.user)
 
         new_resource.refresh_from_db()
         return new_resource
