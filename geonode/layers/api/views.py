@@ -222,7 +222,7 @@ class DatasetViewSet(ApiPresetsInitializer, MultiLangViewMixin, DynamicModelView
 
         PUT method
         curl -X PUT http://localhost:8000/api/v2/datasets/1/timeseries -u <username>:<password>
-        -H "Content-Type: application/json" -d '{"has_time": true, "attribute": 4, "end_attribute": 5,
+        -H "Content-Type: application/json" -d '{"enabled": true, "attribute": 4, "end_attribute": 5,
         "presentation": "DISCRETE_INTERVAL", "precision_value": 2, "precision_step": "months"}'
         """
 
@@ -235,79 +235,52 @@ class DatasetViewSet(ApiPresetsInitializer, MultiLangViewMixin, DynamicModelView
             if access not in ("owner", "edit", "manage"):
                 raise PermissionDenied("You do not have permission to edit this dataset")
 
-        if layer.supports_time is False:
-            return JsonResponse({"message": "The time dimension is not supported for this dataset."}, status=200)
-
         if request.method == "GET":
-
+            if not layer.supports_time:
+                return JsonResponse({"supports_time": False}, status=200)
             time_info = get_time_info(layer)
+            if time_info is None:
+                return JsonResponse({"message": "The layer was not found in GeoServer."}, status=404)
             serializer = DatasetTimeSeriesSerializer(data=time_info, context={"layer": layer})
             serializer.is_valid(raise_exception=True)
-            serialized_time_info = serializer.data
+            return JsonResponse({"supports_time": True, **serializer.data}, status=200)
 
-            if layer.has_time is True and time_info is not None:
-                serialized_time_info["has_time"] = layer.has_time
-                return JsonResponse(serialized_time_info, status=200)
-            else:
-                return JsonResponse({"message": "No time information available."}, status=404)
+        # PUT
+        if not layer.supports_time:
+            return JsonResponse({"message": "The time dimension is not supported for this dataset."}, status=400)
 
-        if request.method == "PUT":
+        serializer = DatasetTimeSeriesSerializer(data=request.data, context={"layer": layer})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        enabled = data.get("enabled", False)
 
-            serializer = DatasetTimeSeriesSerializer(data=request.data, context={"layer": layer})
-            serializer.is_valid(raise_exception=True)
-            serialized_time_info = serializer.validated_data
+        start_attr = layer.attributes.get(pk=data["attribute"]).attribute if data.get("attribute") else None
+        end_attr = layer.attributes.get(pk=data["end_attribute"]).attribute if data.get("end_attribute") else None
+        if enabled and start_attr is None and end_attr is None:
+            return JsonResponse(
+                {"message": "Please select at least one option between the attribute and end_attribute"}, status=400
+            )
 
-            if serialized_time_info.get("has_time") is True:
+        resolved_resource_manager = resource_manager_registry.get_for_instance(layer)
+        try:
+            resolved_resource_manager.exec(
+                "set_time_info",
+                None,
+                instance=layer,
+                time_info={
+                    "attribute": start_attr,
+                    "end_attribute": end_attr,
+                    "presentation": data.get("presentation"),
+                    "precision_value": data.get("precision_value"),
+                    "precision_step": data.get("precision_step"),
+                    "enabled": enabled,
+                },
+            )
+        except Exception as e:
+            return JsonResponse({"message": f"Could not update the time dimension in GeoServer: {e}"}, status=500)
 
-                start_attr = (
-                    layer.attributes.get(pk=serialized_time_info.get("attribute")).attribute
-                    if serialized_time_info.get("attribute")
-                    else None
-                )
-                end_attr = (
-                    layer.attributes.get(pk=serialized_time_info.get("end_attribute")).attribute
-                    if serialized_time_info.get("end_attribute")
-                    else None
-                )
-
-                if start_attr is None and end_attr is None:
-                    return JsonResponse(
-                        {"message": "Please select at least one option between the attribute and end_attribute"},
-                        status=200,
-                    )
-
-                # Save the has_time value to the database
-                layer.has_time = True
-                layer.save()
-
-                resolved_resource_manager = resource_manager_registry.get_for_instance(layer)
-                resolved_resource_manager.exec(
-                    "set_time_info",
-                    None,
-                    instance=layer,
-                    time_info={
-                        "attribute": start_attr,
-                        "end_attribute": end_attr,
-                        "presentation": serialized_time_info.get("presentation", None),
-                        "precision_value": serialized_time_info.get("precision_value", None),
-                        "precision_step": serialized_time_info.get("precision_step", None),
-                        "enabled": serialized_time_info.get("has_time", False),
-                    },
-                )
-
-                resolved_resource_manager.update(
-                    layer.uuid,
-                    instance=layer,
-                    notify=True,
-                    user=request.user,
-                )
-                return JsonResponse({"message": "the time information data was updated successfully"}, status=200)
-            else:
-                # Save the has_time value to the database
-                layer.has_time = False
-                layer.save()
-
-                return JsonResponse({"message": "The time dimension information for this layer was disabled"})
+        resolved_resource_manager.update(layer.uuid, instance=layer, notify=True, user=request.user)
+        return JsonResponse({"message": "The time dimension was updated successfully."}, status=200)
 
     @action(
         detail=True,

@@ -115,7 +115,6 @@ class MapLayerDatasetSerializer(DynamicModelSerializer):
             "perms",
             "links",
             "pk",
-            "has_time",
             "default_style",
             "styles",
             "ptype",

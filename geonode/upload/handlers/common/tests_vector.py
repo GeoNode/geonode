@@ -50,7 +50,7 @@ from geonode.resource.registry import dataset_manager
 from geonode.security.registry import permissions_registry
 from geonode.groups.models import GroupProfile
 from geonode.base.models import ResourceBase, Region, Thesaurus, ThesaurusKeyword
-from geonode.layers.models import Dataset
+from geonode.layers.models import Attribute, Dataset
 
 
 class TestBaseVectorFileHandler(TestCase):
@@ -146,6 +146,62 @@ class TestBaseVectorFileHandler(TestCase):
         finally:
             new_resource.delete()
             dataset.delete()
+
+    def _copy_with_mocked_backend(self, dataset, new_resource):
+        """Run copy_geonode_resource with the copy and style steps mocked."""
+        with (
+            patch("geonode.upload.handlers.common.vector.dataset_manager") as mock_dataset_manager,
+            patch.object(self.handler, "handle_sld_file"),
+        ):
+            mock_dataset_manager.copy.return_value = new_resource
+            return self.handler.copy_geonode_resource(
+                alternate=dataset.alternate,
+                resource=ResourceBase.objects.get(pk=dataset.pk),
+                _exec=MagicMock(),
+                data_to_update={},
+                new_alternate=f"{dataset.name}_copy",
+                kwargs={"original_dataset_alternate": dataset.alternate},
+            )
+
+    @patch("geonode.upload.handlers.common.vector.resource_manager_registry")
+    @patch("geonode.upload.handlers.common.vector.get_time_info")
+    def test_copy_geonode_resource_should_copy_time_configuration(self, mock_get_time_info, mock_registry):
+        dataset = create_single_dataset(name="dataset_to_clone_time", owner=self.owner)
+        start = Attribute.objects.create(dataset=dataset, attribute="start_date", attribute_type="xsd:dateTime")
+        end = Attribute.objects.create(dataset=dataset, attribute="end_date", attribute_type="xsd:dateTime")
+        mock_get_time_info.return_value = {
+            "enabled": True,
+            "attribute": start.pk,
+            "end_attribute": end.pk,
+            "presentation": "LIST",
+        }
+        new_resource = MagicMock()
+
+        result = self._copy_with_mocked_backend(dataset, new_resource)
+
+        self.assertEqual(new_resource, result)
+        mock_registry.get_for_instance.assert_called_once_with(new_resource)
+        exec_mock = mock_registry.get_for_instance.return_value.exec
+        exec_mock.assert_called_once()
+        time_info = exec_mock.call_args.kwargs["time_info"]
+        self.assertTrue(time_info["enabled"])
+        self.assertEqual("start_date", time_info["attribute"])
+        self.assertEqual("end_date", time_info["end_attribute"])
+        self.assertEqual("LIST", time_info["presentation"])
+
+    @patch("geonode.upload.handlers.common.vector.resource_manager_registry")
+    @patch("geonode.upload.handlers.common.vector.get_time_info")
+    def test_copy_geonode_resource_should_succeed_when_time_configuration_cannot_be_read(
+        self, mock_get_time_info, mock_registry
+    ):
+        dataset = create_single_dataset(name="dataset_to_clone_time_error", owner=self.owner)
+        mock_get_time_info.side_effect = Exception("GeoServer unavailable")
+        new_resource = MagicMock()
+
+        result = self._copy_with_mocked_backend(dataset, new_resource)
+
+        self.assertEqual(new_resource, result)
+        mock_registry.get_for_instance.assert_not_called()
 
     def test_get_table_crs_reads_the_geometry_column(self):
         with connections["datastore"].cursor() as cursor:
