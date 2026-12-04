@@ -28,6 +28,7 @@ from django.test import SimpleTestCase, override_settings
 from geonode.base import enumerations
 from geonode.resource.utils import get_alternate_name
 from geonode.groups.models import GroupProfile
+from geonode.base.i18n import i18nCache
 from geonode.base.populate_test_data import create_models
 from geonode.tests.base import GeoNodeBaseTestSupport
 from geonode.resource.manager import BaseResourceManager
@@ -36,6 +37,8 @@ from geonode.layers.models import Dataset
 from geonode.services.models import Service
 from geonode.documents.models import Document
 from geonode.maps.models import Map, MapLayer
+from geonode.metadata.handlers.sparse import sparse_field_registry
+from geonode.metadata.models import SparseField
 from geonode.geoapps.models import GeoApp
 from geonode.resource import settings as rm_settings
 from geonode.layers.populate_datasets_data import create_dataset_data
@@ -379,6 +382,7 @@ class TestResourceManager(GeoNodeBaseTestSupport):
         LinkedResource.objects.create(source=res, target=target)
         LinkedResource.objects.create(source=res, target=target, relation_type="custom")
         LinkedResource.objects.create(source=res, target=target, relation_type=LinkedResource.METADATA_SCHEMA)
+        LinkedResource.objects.create(source=target, target=res)
         clone = clone_2 = None
         try:
             clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map 2"))
@@ -387,6 +391,8 @@ class TestResourceManager(GeoNodeBaseTestSupport):
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, related)))
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, "custom")))
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, LinkedResource.METADATA_SCHEMA)))
+            # the resources related to the source are not related to its clone as well
+            self.assertEqual([res.pk], list(LinkedResource.get_target_ids(target, related)))
 
             # the lineage is not inherited by a clone of the clone
             clone_2 = self.rm.copy(clone, owner=self.user, defaults=dict(title="A Test Map 3"))
@@ -395,6 +401,55 @@ class TestResourceManager(GeoNodeBaseTestSupport):
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone_2, related)))
         finally:
             for r in (clone_2, clone, target, res):
+                if r:
+                    r.delete()
+
+    @override_settings(RESOURCE_CLONE_INCOMING_LINKS=True)
+    def test_resource_copy_clones_the_incoming_links_the_user_can_edit(self):
+        related = LinkedResource.RELATED
+        res = create_single_map("A Test Map")
+        editable = create_single_doc("A Test Doc Of The User", owner=self.user)
+        not_editable = create_single_doc("A Test Doc Of Someone Else")
+        for doc in (editable, not_editable):
+            doc.set_default_permissions(owner=doc.owner)
+            LinkedResource.objects.create(source=doc, target=res)
+        clone = clone_2 = None
+        try:
+            clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map 2"))
+            self.assertIsNotNone(clone)
+            self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, related))
+            self.assertEqual([res.pk], list(LinkedResource.get_target_ids(not_editable, related)))
+
+            # nobody to check the permissions of
+            clone_2 = create_single_map("A Test Map 3")
+            LinkedResource.copy_links(res, clone_2)
+            self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, related))
+        finally:
+            for r in (clone_2, clone, editable, not_editable, res):
+                if r:
+                    r.delete()
+
+    def test_resource_copy_carries_over_sparse_fields(self):
+        res = create_single_map("A Test Map With Sparse Fields")
+        clone = None
+        # the schema is cached: it has to be built again with the test field, and without it afterwards
+        self.addCleanup(i18nCache.clear)
+        try:
+            with patch.dict(sparse_field_registry.sparse_fields):
+                sparse_field_registry.register("test_sparse_in_schema", {"type": "string"})
+                i18nCache.clear()
+                SparseField.objects.create(resource=res, name="test_sparse_in_schema", value="a value")
+                # i.e. the legacy extra metadata, no handler knows about
+                SparseField.objects.create(resource=res, name="test_sparse_not_in_schema", value='["a", "b"]')
+
+                clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map With Sparse Fields 2"))
+                self.assertIsNotNone(clone)
+                self.assertCountEqual(
+                    SparseField.objects.filter(resource_id=res.pk).values_list("name", "value"),
+                    SparseField.objects.filter(resource_id=clone.pk).values_list("name", "value"),
+                )
+        finally:
+            for r in (clone, res):
                 if r:
                     r.delete()
 
@@ -422,6 +477,7 @@ class TestResourceManager(GeoNodeBaseTestSupport):
                 "groups": {custom_group.slug: ["view_resourcebase"]},
             }
             self.rm.set_permissions(res.uuid, instance=res, permissions=custom_perms)
+            res.custodian = self.user
 
             # owner must be whoever triggers the clone (self.user), not res's own owner
             self.assertNotEqual(res.owner, self.user)
@@ -429,6 +485,8 @@ class TestResourceManager(GeoNodeBaseTestSupport):
             try:
                 self.assertIsNotNone(dataset_copy)
                 self.assertEqual(dataset_copy.owner, self.user)
+                self.assertNotEqual(res.uuid, dataset_copy.uuid)
+                self.assertEqual([self.user], dataset_copy.custodian)
                 self.assertEqual(res.abstract, dataset_copy.abstract)
                 self.assertEqual(res.purpose, dataset_copy.purpose)
                 self.assertEqual(res.supplemental_information, dataset_copy.supplemental_information)
