@@ -171,7 +171,6 @@ class DatasetSerializer(ResourceBaseSerializer):
                     "attribute_set",
                     "charset",
                     "is_mosaic",
-                    "has_time",
                     "has_elevation",
                     "time_regex",
                     "elevation_regex",
@@ -228,7 +227,7 @@ class DatasetTimeSeriesSerializer(serializers.Serializer):
         else:
             choices = [(None, "-----")]
 
-    has_time = serializers.BooleanField(default=False)
+    enabled = serializers.BooleanField(default=False)
     attribute = serializers.ChoiceField(choices=[], required=False, allow_null=True, default=None)
     end_attribute = serializers.ChoiceField(choices=[], required=False, allow_null=True, default=None)
     presentation = serializers.ChoiceField(
