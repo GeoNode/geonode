@@ -26,6 +26,10 @@ from django.core.management.base import CommandError
 
 from geonode.tests.base import GeoNodeBaseTestSupport
 from geonode.base.models import Configuration
+from django.conf import settings
+
+from geonode.br.management.commands.backup import Command as BackupCommand
+from geonode.br.management.commands.utils.utils import Config
 
 
 class BackupCommandTests(GeoNodeBaseTestSupport):
@@ -103,3 +107,19 @@ class BackupCommandTests(GeoNodeBaseTestSupport):
                 call_command("backup", *args, **kwargs)
 
             self.assertIn("file does not exist", exc.exception.args[0], '"file does not exist" exception expected.')
+
+    @mock.patch("geonode.br.management.commands.utils.utils.subprocess.call", return_value=0)
+    @mock.patch("geonode.br.management.commands.utils.utils.get_tables", return_value=["roads"])
+    def test_vector_dump_does_not_remove_raster_dump(self, mock_get_tables, mock_pg_dump):
+        with tempfile.TemporaryDirectory() as datadir, tempfile.TemporaryDirectory() as target:
+            os.makedirs(os.path.join(datadir, "geonode"))
+            open(os.path.join(datadir, "geonode", "raster.tif"), "w").close()
+            config = Config({"config": "settings_sample.ini", "gs_data_dir": datadir})
+
+            BackupCommand().dump_geoserver_raster_data(config, settings, target)
+            BackupCommand().dump_geoserver_vector_data(config, settings, target)
+
+            # raster dump is not wiped by the vector dump
+            self.assertTrue(os.path.isfile(os.path.join(target, "gs_data_dir", "geonode", "raster.tif")))
+            # vector dump is written to its own folder
+            self.assertIn(os.path.join(target, "geonode_backup", "vector"), mock_pg_dump.call_args[0][0])
