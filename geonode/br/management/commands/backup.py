@@ -358,7 +358,7 @@ class Command(BaseCommand):
             if datastore_name:
                 datastore = settings.DATABASES[datastore_name]
 
-                gs_data_folder = os.path.join(target_folder, "gs_data_dir", "geonode")
+                gs_data_folder = os.path.join(target_folder, "geonode_backup", "vector")
                 if not os.path.exists(gs_data_folder):
                     os.makedirs(gs_data_folder, exist_ok=True)
 
