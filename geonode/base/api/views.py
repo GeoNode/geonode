@@ -1310,9 +1310,11 @@ class ResourceBaseViewSet(ApiPresetsInitializer, MultiLangViewMixin, DeprecatedE
             if not isinstance(target_ids, list):
                 raise ValidationError("Payload is not valid")
 
-            relation_type = request.data.get("relation_type", LinkedResource.RelationType.RELATED)
-            if not LinkedResource.is_user_relation_type(relation_type):
-                raise ValidationError(f"Relation type '{relation_type}' can not be set")
+            relation_type = request.data.get("relation_type", LinkedResource.RELATED)
+            if not isinstance(relation_type, str) or not 0 < len(relation_type) <= 255:
+                raise ValidationError("Relation type is not valid")
+            if relation_type in LinkedResource.SYSTEM_RELATION_TYPES:
+                raise ValidationError("System relation types can not be set")
 
             # remove duplicates and self ref
             target_ids = set(target_ids)

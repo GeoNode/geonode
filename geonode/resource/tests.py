@@ -372,19 +372,21 @@ class TestResourceManager(GeoNodeBaseTestSupport):
         _copy_assert_resource(res, "A Test Map 2")
 
     def test_resource_copy_tracks_clone_relation(self):
-        clone_of = LinkedResource.RelationType.CLONE_OF
-        related = LinkedResource.RelationType.RELATED
+        clone_of = LinkedResource.CLONE_OF
+        related = LinkedResource.RELATED
         res = create_single_map("A Test Map")
         target = create_single_doc("A Test Doc")
         LinkedResource.objects.create(source=res, target=target)
-        LinkedResource.objects.create(source=res, target=target, relation_type="crossReference")
+        LinkedResource.objects.create(source=res, target=target, relation_type="custom")
+        LinkedResource.objects.create(source=res, target=target, relation_type=LinkedResource.METADATA_SCHEMA)
         clone = clone_2 = None
         try:
             clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map 2"))
             self.assertIsNotNone(clone)
             self.assertEqual([res.pk], list(LinkedResource.get_target_ids(clone, clone_of)))
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, related)))
-            self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, "crossReference")))
+            self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, "custom")))
+            self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, LinkedResource.METADATA_SCHEMA)))
 
             # the lineage is not inherited by a clone of the clone
             clone_2 = self.rm.copy(clone, owner=self.user, defaults=dict(title="A Test Map 3"))

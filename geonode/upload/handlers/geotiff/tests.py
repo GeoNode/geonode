@@ -84,14 +84,10 @@ class TestGeoTiffFileHandler(TestCase):
             )
 
         self.assertTrue(
-            LinkedResource.objects.filter(
-                source=clone, target=source, relation_type=LinkedResource.RelationType.CLONE_OF
-            ).exists()
+            LinkedResource.objects.filter(source=clone, target=source, relation_type=LinkedResource.CLONE_OF).exists()
         )
         self.assertTrue(
-            LinkedResource.objects.filter(
-                source=clone, target=linked, relation_type=LinkedResource.RelationType.RELATED
-            ).exists()
+            LinkedResource.objects.filter(source=clone, target=linked, relation_type=LinkedResource.RELATED).exists()
         )
 
     def test_is_valid_should_raise_exception_if_the_parallelism_is_met(self):

@@ -2001,20 +2001,21 @@ class LinkManager(models.Manager):
 
 
 class LinkedResource(models.Model):
-    class RelationType(models.TextChoices):
-        # reads as: <source> <relation_type> <target>
-        RELATED = "related", _("is related to")
-        USES = "uses", _("uses")
-        CLONE_OF = "clone_of", _("is clone of")
+    # relation_type is a free string, read it as: <source> <relation_type> <target>
+    RELATED = "related"
+    # managed by the metadata editor
+    METADATA_SCHEMA = "metadata_schema"
+    USES = "uses"
+    CLONE_OF = "clone_of"
 
-    # managed by GeoNode, users can't set or remove them
-    SYSTEM_RELATION_TYPES = frozenset({RelationType.USES, RelationType.CLONE_OF})
+    # can't be written through the API
+    SYSTEM_RELATION_TYPES = frozenset({METADATA_SCHEMA, USES, CLONE_OF})
 
     source = models.ForeignKey(
         ResourceBase, related_name="linked_to", blank=False, null=False, on_delete=models.CASCADE
     )
     target = models.ForeignKey(ResourceBase, related_name="linked_by", blank=True, null=False, on_delete=models.CASCADE)
-    relation_type = models.CharField(max_length=255, default=RelationType.RELATED)
+    relation_type = models.CharField(max_length=255, default=RELATED)
 
     class Meta:
         constraints = [
@@ -2024,11 +2025,7 @@ class LinkedResource(models.Model):
     @property
     def internal(self):
         # deprecated, superseded by relation_type
-        return self.relation_type == self.RelationType.USES
-
-    @classmethod
-    def is_user_relation_type(cls, relation_type):
-        return relation_type == cls.RelationType.RELATED
+        return self.relation_type == self.USES
 
     @classmethod
     def get_linked_resources(cls, source: ResourceBase = None, target: ResourceBase = None, relation_type: str = None):
@@ -2057,14 +2054,14 @@ class LinkedResource(models.Model):
 
     @classmethod
     def copy_links(cls, source: ResourceBase, clone: ResourceBase):
-        """Give a clone the user links of its source and record which resource it was cloned from."""
-        links = cls.objects.exclude(relation_type__in=cls.SYSTEM_RELATION_TYPES)
+        """Give a clone the links of its source and record which resource it was cloned from."""
+        links = cls.objects.exclude(relation_type=cls.CLONE_OF)
         with transaction.atomic():
             for target_id, relation_type in links.filter(source=source).values_list("target_id", "relation_type"):
                 cls.objects.get_or_create(source=clone, target_id=target_id, relation_type=relation_type)
             for source_id, relation_type in links.filter(target=source).values_list("source_id", "relation_type"):
                 cls.objects.get_or_create(source_id=source_id, target=clone, relation_type=relation_type)
-            cls.objects.create(source=clone, target=source, relation_type=cls.RelationType.CLONE_OF)
+            cls.objects.create(source=clone, target=source, relation_type=cls.CLONE_OF)
 
     @classmethod
     def resolve_targets(cls, linked_resources):
