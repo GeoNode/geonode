@@ -30,6 +30,7 @@ from geonode.metadata.exceptions import UnsetFieldException
 from geonode.metadata.tracking.operation import CONTEXT_PRE_INSTANCE
 from geonode.base.i18n import i18nCache
 from geonode.metadata.settings import MODEL_SCHEMA
+from geonode.people import Roles
 
 logger = logging.getLogger(__name__)
 
@@ -269,6 +270,22 @@ class MetadataManager:
             partial=set(json_instance.keys()),
             context={CONTEXT_PRE_INSTANCE: old_instance},
         )
+
+    def copy_schema_instance(self, source, clone, user) -> dict:
+        """Give the clone the metadata of its source, as the handlers read and store it"""
+        instance = self.build_schema_instance(source)
+        # these are the clone's own
+        instance.pop("uuid", None)
+        instance.get("contacts", {}).pop(Roles.OWNER.name, None)
+        errors = self.update_schema_instance_partial(clone, instance, user)
+
+        for handler in self.handlers.values():
+            try:
+                handler.post_copy(source, clone, user)
+            except Exception as e:
+                logger.error(f"Error in post_copy: handler {handler.__class__.__name__}", exc_info=e)
+                MetadataHandler._set_error(errors, [], f"post_copy: {handler.__class__.__name__}: {e}")
+        return errors
 
 
 def _create_test_errors(schema, errors, path, msg_template, create_message=True):

@@ -87,6 +87,13 @@ class MetadataHandler(metaclass=ABCMeta):
         """
         pass
 
+    def post_copy(self, source: ResourceBase, clone: ResourceBase, user):
+        """
+        Called when a resource is cloned, once the schema instance of the source has been stored into
+        the clone, to clone what the handler manages and is not in the instance
+        """
+        pass
+
     def load_serialization_context(self, resource: ResourceBase, jsonschema: dict, context: dict):
         """
         Called before calls to get_jsonschema_instance in order to initialize info needed by the handler

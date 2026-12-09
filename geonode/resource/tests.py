@@ -38,6 +38,7 @@ from geonode.services.models import Service
 from geonode.documents.models import Document
 from geonode.maps.models import Map, MapLayer
 from geonode.metadata.handlers.sparse import sparse_field_registry
+from geonode.metadata.manager import metadata_manager
 from geonode.metadata.models import SparseField
 from geonode.geoapps.models import GeoApp
 from geonode.resource import settings as rm_settings
@@ -383,6 +384,7 @@ class TestResourceManager(GeoNodeBaseTestSupport):
         LinkedResource.objects.create(source=res, target=target, relation_type="custom")
         LinkedResource.objects.create(source=res, target=target, relation_type=LinkedResource.METADATA_SCHEMA)
         LinkedResource.objects.create(source=target, target=res)
+        LinkedResource.objects.create(source=target, target=res, relation_type=LinkedResource.METADATA_SCHEMA)
         clone = clone_2 = None
         try:
             clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map 2"))
@@ -390,9 +392,11 @@ class TestResourceManager(GeoNodeBaseTestSupport):
             self.assertEqual([res.pk], list(LinkedResource.get_target_ids(clone, clone_of)))
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, related)))
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, "custom")))
+            # cloned with the metadata, by its handler
             self.assertEqual([target.pk], list(LinkedResource.get_target_ids(clone, LinkedResource.METADATA_SCHEMA)))
             # the resources related to the source are not related to its clone as well
             self.assertEqual([res.pk], list(LinkedResource.get_target_ids(target, related)))
+            self.assertEqual([res.pk], list(LinkedResource.get_target_ids(target, LinkedResource.METADATA_SCHEMA)))
 
             # the lineage is not inherited by a clone of the clone
             clone_2 = self.rm.copy(clone, owner=self.user, defaults=dict(title="A Test Map 3"))
@@ -404,26 +408,45 @@ class TestResourceManager(GeoNodeBaseTestSupport):
                 if r:
                     r.delete()
 
+    def test_copy_links_leaves_the_metadata_links_to_their_handler(self):
+        res = create_single_map("A Test Map")
+        clone = create_single_map("A Test Map 2")
+        target = create_single_doc("A Test Doc")
+        try:
+            LinkedResource.objects.create(source=res, target=target, relation_type=LinkedResource.METADATA_SCHEMA)
+            LinkedResource.copy_links(res, clone)
+            self.assertEqual([], list(LinkedResource.get_target_ids(clone, LinkedResource.METADATA_SCHEMA)))
+        finally:
+            for r in (clone, target, res):
+                r.delete()
+
     @override_settings(RESOURCE_CLONE_INCOMING_LINKS=True)
     def test_resource_copy_clones_the_incoming_links_the_user_can_edit(self):
         related = LinkedResource.RELATED
         res = create_single_map("A Test Map")
         editable = create_single_doc("A Test Doc Of The User", owner=self.user)
         not_editable = create_single_doc("A Test Doc Of Someone Else")
+        metadata = LinkedResource.METADATA_SCHEMA
         for doc in (editable, not_editable):
             doc.set_default_permissions(owner=doc.owner)
             LinkedResource.objects.create(source=doc, target=res)
+            LinkedResource.objects.create(source=doc, target=res, relation_type=metadata)
         clone = clone_2 = None
         try:
             clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map 2"))
             self.assertIsNotNone(clone)
             self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, related))
             self.assertEqual([res.pk], list(LinkedResource.get_target_ids(not_editable, related)))
+            # the links of the metadata editor follow the same rule, through their handler
+            self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, metadata))
+            self.assertEqual([res.pk], list(LinkedResource.get_target_ids(not_editable, metadata)))
 
             # nobody to check the permissions of
             clone_2 = create_single_map("A Test Map 3")
             LinkedResource.copy_links(res, clone_2)
+            metadata_manager.copy_schema_instance(res, clone_2, None)
             self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, related))
+            self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, metadata))
         finally:
             for r in (clone_2, clone, editable, not_editable, res):
                 if r:

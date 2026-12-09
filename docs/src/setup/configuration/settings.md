@@ -1373,6 +1373,8 @@ The resources that are related *to the source* are left untouched by default.
 When this setting is ``True``, those resources get related to the clone as well, but only the ones whose
 metadata can be edited by the user who is cloning (``change_resourcebase_metadata`` permission).
 
+The links set from the metadata editor (``metadata_schema`` relation type) follow the same rule.
+
 **RESOURCE_PUBLISHING**
 
 

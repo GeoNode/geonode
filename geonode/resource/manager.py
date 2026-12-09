@@ -45,7 +45,6 @@ from geonode.base.models import ResourceBase, LinkedResource, UserGeoLimit, Grou
 from geonode.documents.tasks import create_document_thumbnail
 from geonode.metadata.manager import metadata_manager
 from geonode.metadata.tracking.operation import metadata_tracker
-from geonode.people import Roles
 from geonode.thumbs.thumbnails import _generate_thumbnail_name
 from geonode.thumbs.utils import ThumbnailAlgorithms
 from geonode.security.permissions import PermSpecCompact, DATA_STYLABLE_RESOURCES_SUBTYPES
@@ -516,9 +515,9 @@ class BaseResourceManager(ResourceManagerInterface):
         wherever they store it (keywords, regions, contacts, sparse fields, ...). The sparse
         fields that are not in the metadata schema are not cloned.
         Everything else lives in a join table keyed by the old pk and needs re-linking by
-        hand: geolimits (own new rows, not shared with the source), linked resources, dataset
-        attributes/maplayers, assets, and the source's permission spec (re-applied after
-        update(), which resets to defaults).
+        hand: geolimits (own new rows, not shared with the source), the linked resources that
+        are not metadata, dataset attributes/maplayers, assets, and the source's permission
+        spec (re-applied after update(), which resets to defaults).
         """
         if owner is None:
             raise ValueError("copy() requires an explicit 'owner': the user who triggered the clone")
@@ -595,7 +594,10 @@ class BaseResourceManager(ResourceManagerInterface):
                         if operation:
                             # as for a resource being created: the clone has no metadata yet
                             operation.snapshot(_resource, dict)
-                        self._copy_metadata(instance, _resource, owner)
+                        if errors := metadata_manager.copy_schema_instance(instance, _resource, owner):
+                            logger.warning(
+                                f"Metadata of resource {instance.pk} not fully cloned into {_resource.pk}: {errors}"
+                            )
                         # Refresh from DB
                         _resource.refresh_from_db()
                         _resource = self.update(_resource.uuid, _resource, vals=to_update)
@@ -607,16 +609,6 @@ class BaseResourceManager(ResourceManagerInterface):
                 finally:
                     _resource.set_processing_state(enumerations.STATE_PROCESSED)
         return _resource
-
-    def _copy_metadata(self, source: ResourceBase, clone: ResourceBase, owner: settings.AUTH_USER_MODEL):
-        """Give the clone the metadata of its source, as the metadata handlers read and store it"""
-        metadata = metadata_manager.build_schema_instance(source)
-        # these are the clone's own: its links are cloned by LinkedResource.copy_links()
-        for _field in ("uuid", "linkedresources"):
-            metadata.pop(_field, None)
-        metadata.get("contacts", {}).pop(Roles.OWNER.name, None)
-        if errors := metadata_manager.update_schema_instance_partial(clone, metadata, user=owner):
-            logger.warning(f"Metadata of resource {source.pk} not fully cloned into {clone.pk}: {errors}")
 
     @transaction.atomic
     def exec(self, method: str, uuid: str, /, instance: ResourceBase = None, **kwargs) -> ResourceBase:

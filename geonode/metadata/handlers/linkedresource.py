@@ -71,3 +71,7 @@ class LinkedResourceHandler(MetadataHandler):
 
         # delete remaining links
         self._links(resource).exclude(target_id__in=new_ids).delete()
+
+    def post_copy(self, source, clone, user):
+        links = LinkedResource.get_linked_resources(target=source, relation_type=LinkedResource.METADATA_SCHEMA)
+        LinkedResource.copy_incoming_links(links, clone, user)
