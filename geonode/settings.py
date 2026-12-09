@@ -52,6 +52,8 @@ VERSION = get_version()
 
 # Sent by geonode.utils.http_client; public tile servers (OSM, Wikimedia) throttle generic User-Agents
 GEONODE_USER_AGENT = os.getenv("GEONODE_USER_AGENT", f"GeoNode/{VERSION} (+https://geonode.org/)")
+GRAPHHOPPER_API_KEY = os.getenv("GRAPHHOPPER_API_KEY")
+NOMINATIM_USER_AGENT = os.getenv("NOMINATIM_USER_AGENT", GEONODE_USER_AGENT)
 
 DEFAULT_CHARSET = "utf-8"
 
@@ -930,6 +932,7 @@ except (ValueError, SyntaxError):
             "geonode",
             "spatialreference.org",
             "nominatim.openstreetmap.org",
+            "graphhopper.com",
             "dev.openlayers.org",
         ]
         if os.getenv("PROXY_ALLOWED_HOSTS") is None
