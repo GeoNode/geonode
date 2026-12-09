@@ -429,7 +429,7 @@ class TestResourceManager(GeoNodeBaseTestSupport):
                 if r:
                     r.delete()
 
-    def test_resource_copy_carries_over_sparse_fields(self):
+    def test_resource_copy_carries_over_the_sparse_fields_in_the_schema(self):
         res = create_single_map("A Test Map With Sparse Fields")
         clone = None
         # the schema is cached: it has to be built again with the test field, and without it afterwards
@@ -439,13 +439,15 @@ class TestResourceManager(GeoNodeBaseTestSupport):
                 sparse_field_registry.register("test_sparse_in_schema", {"type": "string"})
                 i18nCache.clear()
                 SparseField.objects.create(resource=res, name="test_sparse_in_schema", value="a value")
-                # i.e. the legacy extra metadata, no handler knows about
+                # no handler knows about it: it is not metadata of the schema
                 SparseField.objects.create(resource=res, name="test_sparse_not_in_schema", value='["a", "b"]')
 
                 clone = self.rm.copy(res, owner=self.user, defaults=dict(title="A Test Map With Sparse Fields 2"))
                 self.assertIsNotNone(clone)
                 self.assertCountEqual(
-                    SparseField.objects.filter(resource_id=res.pk).values_list("name", "value"),
+                    SparseField.objects.filter(resource_id=res.pk)
+                    .exclude(name="test_sparse_not_in_schema")
+                    .values_list("name", "value"),
                     SparseField.objects.filter(resource_id=clone.pk).values_list("name", "value"),
                 )
         finally:

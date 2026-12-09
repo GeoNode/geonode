@@ -44,7 +44,6 @@ from geonode.assets.utils import create_asset_and_link_dict, rollback_asset_and_
 from geonode.base.models import ResourceBase, LinkedResource, UserGeoLimit, GroupGeoLimit
 from geonode.documents.tasks import create_document_thumbnail
 from geonode.metadata.manager import metadata_manager
-from geonode.metadata.models import SparseField
 from geonode.metadata.tracking.operation import metadata_tracker
 from geonode.people import Roles
 from geonode.thumbs.thumbnails import _generate_thumbnail_name
@@ -514,7 +513,8 @@ class BaseResourceManager(ResourceManagerInterface):
 
         Scalar/FK fields (title, abstract, license, ...) come along via copy.copy().
         The metadata is read from the source and written to the clone by the metadata handlers,
-        wherever they store it (keywords, regions, contacts, sparse fields, ...).
+        wherever they store it (keywords, regions, contacts, sparse fields, ...). The sparse
+        fields that are not in the metadata schema are not cloned.
         Everything else lives in a join table keyed by the old pk and needs re-linking by
         hand: geolimits (own new rows, not shared with the source), linked resources, dataset
         attributes/maplayers, assets, and the source's permission spec (re-applied after
@@ -558,14 +558,6 @@ class BaseResourceManager(ResourceManagerInterface):
                         )
                         _dst.groups_geolimits.add(_new_geolimit)
                     LinkedResource.copy_links(instance, _resource, user=owner)
-                    # the sparse fields that are not in the schema (i.e. the legacy extra metadata)
-                    # are not cloned along with the metadata
-                    SparseField.objects.bulk_create(
-                        SparseField(resource_id=_resource.pk, name=name, value=value)
-                        for name, value in SparseField.objects.filter(resource=instance)
-                        .exclude(name__in=metadata_manager.get_schema()["properties"])
-                        .values_list("name", "value")
-                    )
 
                     if isinstance(instance.get_real_instance(), Dataset):
                         for attribute in Attribute.objects.filter(dataset=instance.get_real_instance()):
