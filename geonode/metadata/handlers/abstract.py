@@ -87,6 +87,13 @@ class MetadataHandler(metaclass=ABCMeta):
         """
         pass
 
+    def pre_copy(self, source: ResourceBase, clone: ResourceBase, instance: dict, user):
+        """
+        Called when a resource is cloned, before the schema instance of the source is stored into
+        the clone, in order to fixup the values the clone should not get from its source
+        """
+        pass
+
     def post_copy(self, source: ResourceBase, clone: ResourceBase, user):
         """
         Called when a resource is cloned, once the schema instance of the source has been stored into

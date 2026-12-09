@@ -221,6 +221,10 @@ class BaseHandler(MetadataHandler):
 
         return field_value
 
+    def pre_copy(self, source, clone, instance, user):
+        # the clone has its own
+        instance.pop("uuid", None)
+
     def update_resource(self, resource, field_name, json_instance, context, errors, **kwargs):
         field_value = json_instance.get(field_name, None)
 

@@ -140,6 +140,10 @@ class ContactHandler(MetadataHandler):
 
         return contacts
 
+    def pre_copy(self, source, clone, instance, user):
+        # the clone is owned by whoever cloned it
+        instance.get("contacts", {}).pop(Roles.OWNER.name, None)
+
     def update_resource(self, resource, field_name, json_instance, context, errors, **kwargs):
         data = json_instance[field_name]
         logger.debug(f"CONTACTS {data}")

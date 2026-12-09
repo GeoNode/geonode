@@ -1278,12 +1278,17 @@ class CopySchemaInstanceTests(TestCase):
         self.assertEqual(uuid, self.clone.uuid)
         self.assertEqual(self.user, self.clone.owner)
 
-    def test_a_failing_post_copy_is_reported_and_does_not_stop_the_others(self):
+    def test_a_failing_copy_hook_is_reported_and_does_not_stop_the_others(self):
         first, *_, last = metadata_manager.handlers.values()
         with (
+            patch.object(first, "pre_copy", side_effect=Exception("can not prepare")),
             patch.object(first, "post_copy", side_effect=Exception("can not copy")),
+            patch.object(last, "pre_copy") as last_pre_copy,
             patch.object(last, "post_copy") as last_post_copy,
         ):
             errors = metadata_manager.copy_schema_instance(self.source, self.clone, self.user)
-        self.assertIn("can not copy", errors["__errors"][0])
+        self.assertEqual(2, len(errors["__errors"]))
+        self.assertIn("can not prepare", errors["__errors"][0])
+        self.assertIn("can not copy", errors["__errors"][1])
+        last_pre_copy.assert_called_once_with(self.source, self.clone, ANY, self.user)
         last_post_copy.assert_called_once_with(self.source, self.clone, self.user)
