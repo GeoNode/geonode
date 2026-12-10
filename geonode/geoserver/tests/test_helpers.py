@@ -506,6 +506,7 @@ xlink:href="{settings.GEOSERVER_LOCATION}ows?service=WMS&amp;request=GetLegendGr
 
         result = get_time_info(mock_dataset)
 
+        self.assertTrue(result["enabled"])
         self.assertEqual(result["attribute"], 5)
         self.assertEqual(result["end_attribute"], 6)
         self.assertEqual(result["presentation"], "DISCRETE_INTERVAL")
@@ -541,7 +542,20 @@ xlink:href="{settings.GEOSERVER_LOCATION}ows?service=WMS&amp;request=GetLegendGr
         mock_gs_catalog.get_layer.return_value = mock_gs_layer
 
         result = get_time_info(mock_dataset)
-        self.assertEqual(result, {})
+        self.assertEqual(result, {"enabled": False})
+
+    @patch("geonode.geoserver.helpers.gs_catalog")
+    def test_get_time_info_without_time_metadata(self, mock_gs_catalog):
+
+        mock_gs_layer = Mock()
+        mock_gs_layer.resource.metadata = {}
+        mock_gs_catalog.get_layer.return_value = mock_gs_layer
+
+        mock_layer = Mock()
+        mock_layer.name = "layer_without_time"
+
+        result = get_time_info(mock_layer)
+        self.assertEqual(result, {"enabled": False})
 
     @patch("geonode.geoserver.helpers.gs_catalog")
     def test_get_time_info_no_layer(self, mock_gs_catalog):

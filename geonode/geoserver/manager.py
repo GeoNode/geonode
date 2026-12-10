@@ -350,10 +350,10 @@ class GeoServerResourceManager(ResourceManagerInterface):
         instance = instance or BaseResourceManager._get_instance(uuid)
 
         if instance and isinstance(instance.get_real_instance(), Dataset):
-            try:
-                if kwargs.get("time_info", None):
+            if kwargs.get("time_info", None):
+                try:
                     set_time_info(instance.get_real_instance(), **kwargs["time_info"])
-            except Exception as e:
-                logger.exception(e)
-                return None
+                except Exception as e:
+                    logger.exception(e)
+                    raise
         return instance
