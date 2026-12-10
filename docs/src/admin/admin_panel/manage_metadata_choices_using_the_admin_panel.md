@@ -7,35 +7,20 @@
 *Admin dashboard Base Panel*
 ///
 
-In other words, it contains the options available from the `select-boxes` of the resource `Edit Metadata` and `Advanced Metadata` forms.
+In other words, it contains the options offered by the drop-down and autocomplete fields of the resource `Metadata` editor, which is opened from the `Edit Metadata` option of a resource page.
 
 ![](img/metadata-base/admin-panel-metadata-contents-0002.png){ align=center }
 /// caption
-*Metadata Form*
-///
-
-![](img/metadata-base/admin-panel-metadata-contents-0003.png){ align=center }
-/// caption
-*Advanced Metadata Form*
+*Metadata editor*
 ///
 
 !!! Note
-    When editing resource metadata through `Edit Metadata`, some fields are marked as `mandatory` and filling them in advances the `Completeness` progress accordingly.
+    To save the updated metadata, click the `Update` button at the top of the `Metadata` editor. The `Update` button is highlighted with a dot once some changes have been made to the metadata.
 
-    ![](img/metadata-base/admin-panel-metadata-contents-0003a.png){ align=center }
+    ![](img/metadata-base/admin-panel-metadata-contents-0003.png){ align=center }
     /// caption
-    *Metadata Completeness*
+    *Update button*
     ///
-
-    Even if not all fields have been filled in, the system will not prevent you from updating the metadata. This is why the `Mandatory` fields are mandatory to be fully compliant with an `ISO 19115` metadata schema, but are only recommended in order to be compliant with GeoNode.
-
-    The `Completeness` value also indicates how close the metadata is to being compliant with an `ISO 19115` metadata schema.
-
-    It is **highly** recommended to fill in as many metadata fields as possible, especially those marked as `Mandatory`.
-
-    This improves not only the quality of the data stored in the system, but also helps users search for it more easily in GeoNode.
-
-    All `Search & Filter` panels and options in GeoNode are based on the resource metadata fields. Overly generic descriptions and empty metadata fields produce imprecise and overly broad search results.
 
 ## Hierarchical keywords
 
@@ -54,13 +39,10 @@ Through the `Admin > Base > Hierarchical keywords` panel, it is possible to mana
 - The `Name` is the human-readable text of the keyword, which users will see.
 - The `Slug` is a unique label used by the system to identify the keyword. Most of the time it is equal to the name.
 
-Notice that through the `Position` and `Relative to` selectors, it is possible to establish a hierarchy between the available keywords. The hierarchy is reflected in the form of a tree in the metadata panels.
+Notice that through the `Position` and `Relative to` selectors, it is possible to establish a hierarchy between the available keywords. Keywords can also be reordered by dragging them in the list view.
 
-By default, each user with metadata editing rights on a resource can insert new keywords into the system simply by typing free text into the keywords metadata field.
+Each user with metadata editing rights on a resource can select existing keywords or insert new ones simply by typing free text into the `Keywords` field of the `Metadata` editor.
 
-It is possible to force the user to select from a fixed list of keywords through the [FREETEXT_KEYWORDS_READONLY](../../setup/configuration/settings.md#freetext-keywords-readonly) setting.
-
-When set to `True`, keywords are no longer writable by users. Only admins are able to manage them through the `Admin > Base > Hierarchical keywords` panel.
 
 ## Licenses
 
@@ -85,8 +67,6 @@ Through the `Admin > Base > Metadata Regions` panel, it is possible to manage al
 
 Notice that those regions are also used by GeoNode to filter search results through the resource list view.
 
-!!! Note
-    GeoNode tries to guess the `Regions` intersecting the data bounding boxes when uploading a new dataset. Those values should still be refined by the user.
 
 ## Metadata Restriction Code Types and Spatial Representation Types
 
