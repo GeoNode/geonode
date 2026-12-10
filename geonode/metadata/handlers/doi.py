@@ -21,7 +21,7 @@ import logging
 
 from django.utils.translation import gettext as _
 
-from geonode.metadata.handlers.abstract import MetadataHandler
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE, MetadataHandler
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,11 @@ class DOIHandler(MetadataHandler):
 
     def get_jsonschema_instance(self, resource, field_name, context, errors, lang=None):
         return resource.doi
+
+    def pre_deserialization(self, resource, jsonschema, instance, partial, context):
+        if context.get(CONTEXT_COPY_SOURCE):
+            # a DOI identifies one resource: its clone has none
+            instance["doi"] = None
 
     def update_resource(self, resource, field_name, json_instance, context, errors, **kwargs):
         doi_value = json_instance.get(field_name, None)

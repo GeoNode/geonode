@@ -38,6 +38,7 @@ from geonode.services.models import Service
 from geonode.documents.models import Document
 from geonode.maps.models import Map, MapLayer
 from geonode.metadata.handlers.sparse import sparse_field_registry
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
 from geonode.metadata.manager import metadata_manager
 from geonode.metadata.models import SparseField
 from geonode.geoapps.models import GeoApp
@@ -444,7 +445,9 @@ class TestResourceManager(GeoNodeBaseTestSupport):
             # nobody to check the permissions of
             clone_2 = create_single_map("A Test Map 3")
             LinkedResource.copy_links(res, clone_2)
-            metadata_manager.copy_schema_instance(res, clone_2, None)
+            metadata_manager.update_schema_instance_partial(
+                clone_2, metadata_manager.build_schema_instance(res), None, context={CONTEXT_COPY_SOURCE: res}
+            )
             self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, related))
             self.assertCountEqual([res.pk, clone.pk], LinkedResource.get_target_ids(editable, metadata))
         finally:

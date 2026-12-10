@@ -28,6 +28,9 @@ from geonode.base.i18n import OVR_SUFFIX, labelResolver
 
 logger = logging.getLogger(__name__)
 
+# context key: the resource whose metadata is being stored into a clone of it
+CONTEXT_COPY_SOURCE = "copy_source"
+
 
 class MetadataHandler(metaclass=ABCMeta):
     """
@@ -84,20 +87,6 @@ class MetadataHandler(metaclass=ABCMeta):
     def post_save(self, resource: ResourceBase, json_instance: dict, context: dict, errors: dict, **kwargs):
         """
         Called after ResourceBase.save()
-        """
-        pass
-
-    def pre_copy(self, source: ResourceBase, clone: ResourceBase, instance: dict, user):
-        """
-        Called when a resource is cloned, before the schema instance of the source is stored into
-        the clone, in order to fixup the values the clone should not get from its source
-        """
-        pass
-
-    def post_copy(self, source: ResourceBase, clone: ResourceBase, user):
-        """
-        Called when a resource is cloned, once the schema instance of the source has been stored into
-        the clone, to clone what the handler manages and is not in the instance
         """
         pass
 

@@ -25,7 +25,7 @@ from django.contrib.auth import get_user_model
 from django.utils.translation import gettext as _
 
 from geonode.base.i18n import labelResolver
-from geonode.metadata.handlers.abstract import MetadataHandler
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE, MetadataHandler
 from geonode.people import Roles
 from geonode.resource.registry import resource_manager_registry
 
@@ -140,9 +140,10 @@ class ContactHandler(MetadataHandler):
 
         return contacts
 
-    def pre_copy(self, source, clone, instance, user):
-        # the clone is owned by whoever cloned it
-        instance.get("contacts", {}).pop(Roles.OWNER.name, None)
+    def pre_deserialization(self, resource, jsonschema, instance, partial, context):
+        if context.get(CONTEXT_COPY_SOURCE):
+            # the owner of a clone is not the owner of its source
+            instance.get("contacts", {}).pop(Roles.OWNER.name, None)
 
     def update_resource(self, resource, field_name, json_instance, context, errors, **kwargs):
         data = json_instance[field_name]

@@ -43,6 +43,7 @@ from django.core.exceptions import ValidationError, FieldDoesNotExist
 from geonode.assets.utils import create_asset_and_link_dict, rollback_asset_and_link, copy_assets_and_links, create_link
 from geonode.base.models import ResourceBase, LinkedResource, UserGeoLimit, GroupGeoLimit
 from geonode.documents.tasks import create_document_thumbnail
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
 from geonode.metadata.manager import metadata_manager
 from geonode.metadata.tracking.operation import metadata_tracker
 from geonode.thumbs.thumbnails import _generate_thumbnail_name
@@ -594,7 +595,12 @@ class BaseResourceManager(ResourceManagerInterface):
                         if operation:
                             # as for a resource being created: the clone has no metadata yet
                             operation.snapshot(_resource, dict)
-                        if errors := metadata_manager.copy_schema_instance(instance, _resource, owner):
+                        if errors := metadata_manager.update_schema_instance_partial(
+                            _resource,
+                            metadata_manager.build_schema_instance(instance),
+                            owner,
+                            context={CONTEXT_COPY_SOURCE: instance},
+                        ):
                             logger.warning(
                                 f"Metadata of resource {instance.pk} not fully cloned into {_resource.pk}: {errors}"
                             )

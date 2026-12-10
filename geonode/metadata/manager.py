@@ -249,7 +249,7 @@ class MetadataManager:
 
         return errors
 
-    def update_schema_instance_partial(self, resource, json_instance, user, lang=None) -> dict:
+    def update_schema_instance_partial(self, resource, json_instance, user, lang=None, context=None) -> dict:
         if not json_instance:
             return {}
         # We can't loop on the payload's field, since post_ or pre_ methods may rely on the whole instance
@@ -267,28 +267,8 @@ class MetadataManager:
             fake_req,
             lang,
             partial=set(json_instance.keys()),
-            context={CONTEXT_PRE_INSTANCE: old_instance},
+            context={CONTEXT_PRE_INSTANCE: old_instance} | (context or {}),
         )
-
-    def copy_schema_instance(self, source, clone, user) -> dict:
-        """Give the clone the metadata of its source, as the handlers read and store it"""
-        instance = self.build_schema_instance(source)
-        failed = self._call_copy_hook("pre_copy", source, clone, instance, user)
-        errors = self.update_schema_instance_partial(clone, instance, user)
-        failed += self._call_copy_hook("post_copy", source, clone, user)
-        for msg in failed:
-            MetadataHandler._set_error(errors, [], msg)
-        return errors
-
-    def _call_copy_hook(self, hook, *args) -> list:
-        failed = []
-        for handler in self.handlers.values():
-            try:
-                getattr(handler, hook)(*args)
-            except Exception as e:
-                logger.error(f"Error in {hook}: handler {handler.__class__.__name__}", exc_info=e)
-                failed.append(f"{hook}: {handler.__class__.__name__}: {e}")
-        return failed
 
 
 def _create_test_errors(schema, errors, path, msg_template, create_message=True):

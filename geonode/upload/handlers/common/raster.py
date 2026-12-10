@@ -27,6 +27,7 @@ from typing import List
 from django.conf import settings
 from geonode.base.models import LinkedResource, ResourceBase
 from geonode.layers.models import Dataset
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
 from geonode.metadata.manager import metadata_manager
 from geonode.metadata.tracking.operation import metadata_tracker
 from geonode.resource.enumerator import ExecutionRequestAction as exa
@@ -548,7 +549,12 @@ class BaseRasterFileHandler(BaseHandler):
                 execution_id=str(_exec.exec_id),
                 asset=cloned_asset,
             )
-            if errors := metadata_manager.copy_schema_instance(resource, new_resource, _exec.user):
+            if errors := metadata_manager.update_schema_instance_partial(
+                new_resource,
+                metadata_manager.build_schema_instance(resource),
+                _exec.user,
+                context={CONTEXT_COPY_SOURCE: resource},
+            ):
                 logger.warning(f"Metadata of resource {resource.pk} not fully cloned into {new_resource.pk}: {errors}")
             # the title is the clone's own
             if title := data_to_update.get("title"):
