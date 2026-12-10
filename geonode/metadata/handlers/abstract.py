@@ -28,6 +28,9 @@ from geonode.base.i18n import OVR_SUFFIX, labelResolver
 
 logger = logging.getLogger(__name__)
 
+# context key: the resource whose metadata is being stored into a clone of it
+CONTEXT_COPY_SOURCE = "copy_source"
+
 
 class MetadataHandler(metaclass=ABCMeta):
     """

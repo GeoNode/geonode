@@ -70,6 +70,9 @@ class TestGeoTiffFileHandler(TestCase):
         clone = create_single_dataset(name="raster_clone_copy", owner=self.owner)
         linked = create_single_dataset(name="raster_clone_linked", owner=self.owner)
         LinkedResource.objects.create(source=source, target=linked)
+        LinkedResource.objects.create(source=source, target=linked, relation_type=LinkedResource.METADATA_SCHEMA)
+        type(source).objects.filter(pk=source.pk).update(purpose="a purpose")
+        source.refresh_from_db()
 
         with (
             patch.object(GeoTiffFileHandler, "_prepare_assets_for_copy", return_value=(None, [])),
@@ -78,8 +81,8 @@ class TestGeoTiffFileHandler(TestCase):
             self.handler.copy_geonode_resource(
                 alternate=source.alternate,
                 resource=source,
-                _exec=MagicMock(exec_id=uuid4()),
-                data_to_update={"title": clone.title},
+                _exec=MagicMock(exec_id=uuid4(), user=self.owner),
+                data_to_update={"title": "The title of the clone"},
                 new_alternate=clone.alternate,
             )
 
@@ -89,6 +92,11 @@ class TestGeoTiffFileHandler(TestCase):
         self.assertTrue(
             LinkedResource.objects.filter(source=clone, target=linked, relation_type=LinkedResource.RELATED).exists()
         )
+        # the metadata of the source, links included, with the title asked for the clone
+        self.assertEqual([linked.pk], list(LinkedResource.get_target_ids(clone, LinkedResource.METADATA_SCHEMA)))
+        clone.refresh_from_db()
+        self.assertEqual("a purpose", clone.purpose)
+        self.assertEqual("The title of the clone", clone.title)
 
     def test_is_valid_should_raise_exception_if_the_parallelism_is_met(self):
         parallelism, created = UploadParallelismLimit.objects.get_or_create(slug="default_max_parallel_uploads")

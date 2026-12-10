@@ -2053,15 +2053,33 @@ class LinkedResource(models.Model):
         return ResourceBase.objects.filter(id__in=cls.get_target_ids(source, relation_type))
 
     @classmethod
-    def copy_links(cls, source: ResourceBase, clone: ResourceBase):
-        """Give a clone the links of its source and record which resource it was cloned from."""
-        links = cls.objects.exclude(relation_type=cls.CLONE_OF)
+    def copy_links(cls, source: ResourceBase, clone: ResourceBase, user=None):
+        """
+        Give a clone the links of its source and record which resource it was cloned from.
+        The METADATA_SCHEMA links are metadata: they are cloned by their handler, not here.
+        """
+        links = cls.objects.exclude(relation_type__in=(cls.METADATA_SCHEMA, cls.CLONE_OF))
         with transaction.atomic():
             for target_id, relation_type in links.filter(source=source).values_list("target_id", "relation_type"):
                 cls.objects.get_or_create(source=clone, target_id=target_id, relation_type=relation_type)
-            for source_id, relation_type in links.filter(target=source).values_list("source_id", "relation_type"):
-                cls.objects.get_or_create(source_id=source_id, target=clone, relation_type=relation_type)
+            cls.copy_incoming_links(links.filter(target=source), clone, user)
             cls.objects.create(source=clone, target=source, relation_type=cls.CLONE_OF)
+
+    @classmethod
+    def copy_incoming_links(cls, links, clone: ResourceBase, user=None):
+        """
+        Relate to a clone the resources that `links` relate to its source.
+        They belong to other resources: they are cloned only if RESOURCE_CLONE_INCOMING_LINKS
+        is set, for the resources `user` could link by hand
+        """
+        if not (settings.RESOURCE_CLONE_INCOMING_LINKS and user):
+            return
+        from geonode.security.registry import permissions_registry
+
+        for link in links.select_related("source"):
+            # a link is part of the metadata of the resource it starts from
+            if permissions_registry.user_has_perm(user, link.source, "change_resourcebase_metadata"):
+                cls.objects.get_or_create(source=link.source, target=clone, relation_type=link.relation_type)
 
     @classmethod
     def resolve_targets(cls, linked_resources):

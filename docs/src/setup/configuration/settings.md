@@ -1362,6 +1362,19 @@ Used by ``AUTO_ASSIGN_REGISTERED_MEMBERS_TO_REGISTERED_MEMBERS_GROUP_NAME`` sett
 
 A boolean that specifies whether users can self-register for an account on your site.
 
+**RESOURCE_CLONE_INCOMING_LINKS**
+
+:   - Default ``False``
+    - Env: ``RESOURCE_CLONE_INCOMING_LINKS``
+
+When a resource is cloned, its clone is always related to the same resources its source is related to.
+The resources that are related *to the source* are left untouched by default.
+
+When this setting is ``True``, those resources get related to the clone as well, but only the ones whose
+metadata can be edited by the user who is cloning (``change_resourcebase_metadata`` permission).
+
+The links set from the metadata editor (``metadata_schema`` relation type) follow the same rule.
+
 **RESOURCE_PUBLISHING**
 
 

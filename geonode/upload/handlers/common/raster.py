@@ -27,6 +27,8 @@ from typing import List
 from django.conf import settings
 from geonode.base.models import LinkedResource, ResourceBase
 from geonode.layers.models import Dataset
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
+from geonode.metadata.manager import metadata_manager
 from geonode.metadata.tracking.operation import metadata_tracker
 from geonode.resource.enumerator import ExecutionRequestAction as exa
 from geonode.resource.registry import resource_manager_registry
@@ -539,16 +541,27 @@ class BaseRasterFileHandler(BaseHandler):
     ):
         cloned_asset, assets_to_link = self._prepare_assets_for_copy(resource, kwargs)
 
-        new_resource = self.create_geonode_resource(
-            layer_name=data_to_update.get("title"),
-            alternate=new_alternate,
-            execution_id=str(_exec.exec_id),
-            asset=cloned_asset,
-        )
+        # the raster clone does not go through the resource manager copy(): one metadata change as well
+        with metadata_tracker(_exec.user):
+            new_resource = self.create_geonode_resource(
+                layer_name=data_to_update.get("title"),
+                alternate=new_alternate,
+                execution_id=str(_exec.exec_id),
+                asset=cloned_asset,
+            )
+            if errors := metadata_manager.update_schema_instance_partial(
+                new_resource,
+                metadata_manager.build_schema_instance(resource),
+                _exec.user,
+                context={CONTEXT_COPY_SOURCE: resource},
+            ):
+                logger.warning(f"Metadata of resource {resource.pk} not fully cloned into {new_resource.pk}: {errors}")
+            # the title is the clone's own
+            if title := data_to_update.get("title"):
+                metadata_manager.update_schema_instance_partial(new_resource, {"title": title}, _exec.user)
 
         [create_link(new_resource, asset) for asset in assets_to_link]
-        # the raster clone does not go through the resource manager copy()
-        LinkedResource.copy_links(resource, new_resource)
+        LinkedResource.copy_links(resource, new_resource, user=_exec.user)
 
         new_resource.refresh_from_db()
         return new_resource

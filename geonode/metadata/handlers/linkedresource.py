@@ -23,7 +23,7 @@ from rest_framework.reverse import reverse
 from django.utils.translation import gettext as _
 
 from geonode.base.models import ResourceBase, LinkedResource
-from geonode.metadata.handlers.abstract import MetadataHandler
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE, MetadataHandler
 
 logger = logging.getLogger(__name__)
 
@@ -71,3 +71,9 @@ class LinkedResourceHandler(MetadataHandler):
 
         # delete remaining links
         self._links(resource).exclude(target_id__in=new_ids).delete()
+
+    def post_save(self, resource, json_instance, context, errors, **kwargs):
+        if source := context.get(CONTEXT_COPY_SOURCE):
+            # the links set from other resources are not in the instance of the clone
+            links = LinkedResource.get_linked_resources(target=source, relation_type=LinkedResource.METADATA_SCHEMA)
+            LinkedResource.copy_incoming_links(links, resource, context["user"])
