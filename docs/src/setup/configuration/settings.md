@@ -260,7 +260,10 @@ Attention: If API_LOCKDOWN is set to ``False`` all details can be accessed by an
 
 
 - Default: ``False``
-- Env: ``ACCOUNT_NOTIFY_ON_PASSWORD_CHANGE``
+- Env: ``ASYNC_SIGNALS``
+
+If ``True``, GeoNode uses Redis (configured through the ``BROKER_URL`` environment variable) as the Celery message broker.
+In this case Redis is also used as the backend for the ``default``, ``resources`` and ``services`` caches (see ``CACHES``).
 
 **AUTH_EXEMPT_URLS**
 
@@ -418,25 +421,43 @@ DEFAULT_MS2_BACKGROUNDS = [BASEMAP,] + DEFAULT_MS2_BACKGROUNDS
 
 ```python
 CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "TIMEOUT": 600,
+        "OPTIONS": {"MAX_ENTRIES": 10000},
     },
-    'resources': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-        'TIMEOUT': 600,
-        'OPTIONS': {
-            'MAX_ENTRIES': 10000
-        }
-    }
+    "resources": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "TIMEOUT": 600,
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    },
+    "services": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "TIMEOUT": 600,
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    },
 }
 ```
 
 A dictionary containing the settings for all caches to be used with Django.
-This is a [Django setting](https://docs.djangoproject.com/en/3.2/ref/settings/#std:setting-CACHES)
+This is a [Django setting](https://docs.djangoproject.com/en/5.2/ref/settings/#std:setting-CACHES)
 
-The ``'default'`` cache is disabled because we don't have a mechanism to discriminate between client sessions right now, and we don't want all users fetch the same api results.
+By default, all caches use the Django local-memory backend, which is suitable only for development or single-process deployments.
 
-The ``'resources'`` is not currently used. It might be helpful for [caching Django template fragments](https://docs.djangoproject.com/en/3.2/topics/cache/#template-fragment-caching) and/or [Tastypie API Caching](https://django-tastypie.readthedocs.io/en/latest/caching.html).
+When ``ASYNC_SIGNALS`` is ``True``, GeoNode stores its caches in Redis through [django-redis](https://github.com/jazzband/django-redis).
+
+```python
+CACHES["default"] = {
+    "BACKEND": "django_redis.cache.RedisCache",
+    "LOCATION": REDIS_CACHE_URL,
+    "TIMEOUT": 300,
+    "OPTIONS": {
+        "CLIENT_CLASS": "django_redis.client.DefaultClient",
+    },
+}
+CACHES["services"] = CACHES["default"].copy() | {"TIMEOUT": SERVICE_CACHE_EXPIRATION_TIME}
+CACHES["resources"] = CACHES["default"].copy()
+```
 
 
 **CACHE_BUSTING_STATIC_ENABLED**
@@ -1339,6 +1360,21 @@ You will need to generate a keys pair for ``reCaptcha v2`` for your domain from 
 
 You will need to generate a keys pair for ``reCaptcha v2`` for your domain from https://www.google.com/recaptcha/admin/create
 
+
+**REDIS_LOCK_EXPIRE**
+
+:   - Default ``3600``
+    - Env: ``REDIS_LOCK_EXPIRE``
+
+Expiration time, in seconds, of the Redis based locks used to prevent concurrent executions of the same asynchronous task.
+The locks are stored in the Redis database ``3`` of the broker defined by ``BROKER_URL`` (e.g. ``redis://localhost:6379/3``).
+
+**REDIS_LOCK_TIMEOUT**
+
+:   - Default ``10``
+    - Env: ``REDIS_LOCK_TIMEOUT``
+
+Time, in seconds, to wait while trying to acquire a Redis based lock.
 
 **REGISTERED_MEMBERS_GROUP_NAME**
 
