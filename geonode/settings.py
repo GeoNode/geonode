@@ -1805,6 +1805,10 @@ if AUTO_ASSIGN_RESOURCE_OWNERSHIP_TO_ADMIN and not _resource_ownership_admin_use
     )
 RESOURCE_OWNERSHIP_ADMIN_USERNAME = (_resource_ownership_admin_username or "admin").strip() or "admin"
 
+# When a resource is cloned, the resources related to it get related to its clone as well: only
+# the ones whose metadata can be edited by the user cloning it. By default they are left untouched
+RESOURCE_CLONE_INCOMING_LINKS = ast.literal_eval(os.getenv("RESOURCE_CLONE_INCOMING_LINKS", "False"))
+
 # Whether the uploaded resources should be public and downloadable by default
 # DEPRECATED: use DEFAULT_ANONYMOUS_PERMISSIONS (compact permissions)
 DEFAULT_ANONYMOUS_VIEW_PERMISSION = ast.literal_eval(os.getenv("DEFAULT_ANONYMOUS_VIEW_PERMISSION", "None"))
