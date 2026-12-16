@@ -74,7 +74,7 @@ In this section, we are going to setup users and databases for GeoNode in Postgr
 In this section we are going to install the `PostgreSQL` packages along with the `PostGIS` extension. Those steps must be done only if you don’t have the DB already installed on your system.
 
 ```bash
-# Ubuntu 24.04 (focal)
+# Ubuntu 26.04
 sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt/ `lsb_release -cs`-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
 wget -qO- https://www.postgresql.org/media/keys/ACCC4CF8.asc | gpg --dearmor | sudo tee /etc/apt/trusted.gpg.d/pgdg.gpg >/dev/null
 
@@ -327,7 +327,7 @@ For verification, type the following ss command, which will show you the 8080 op
 ss -ltn
 ```
 
-In a clean Ubuntu 24.04, the ss command may not be found and the iproute2 library should be installed first.
+In a clean Ubuntu 26.04, the ss command may not be found and the iproute2 library should be installed first.
 
 ```
 sudo apt install iproute2
@@ -1203,16 +1203,4 @@ The workaround is a symlink at that path.
 
 ```bash
 ln -sfn /usr/lib/x86_64-linux-gnu/sasl2/ /usr/lib64/sasl2
-```
-
-#### Install Memcached
-
-```bash
-sudo apt install memcached
-
-sudo systemctl start memcached
-sudo systemctl enable memcached
-
-sudo systemctl restart celery
-sudo systemctl status celery
 ```
