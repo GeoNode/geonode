@@ -2,6 +2,7 @@ import logging
 import threading
 import time
 
+from django.conf import settings
 from django.db import connection
 from django.utils.translation import get_language, gettext as _
 
@@ -126,7 +127,13 @@ class I18nCache:
             return cached_entry.date, cached_entry.caches.get(data_key, None)
 
     def set(self, lang: str, data_key: str, data, request_date: str):
-        # TODO: check if lang is allowed
+        # Reject lang values not in settings.LANGUAGES so unknown codes
+        # (e.g. the string "None" from str(None)) don't pollute the cache.
+        allowed_langs = {code for code, _ in settings.LANGUAGES}
+        if lang not in allowed_langs:
+            logger.warning(f"i18nCache: ignoring unknown lang {lang!r}")
+            return False
+
         # Perform DB query outside the lock to avoid holding it during I/O
         latest_date = (
             Thesaurus.objects.filter(identifier=I18N_THESAURUS_IDENTIFIER).values_list("date", flat=True).first()
