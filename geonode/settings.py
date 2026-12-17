@@ -435,6 +435,9 @@ INSTALLED_APPS = (
     "rest_framework",
     "rest_framework_gis",
     "dynamic_rest",
+    # OpenAPI schema for /api/v3/ only -- see geonode.api.v3.schema
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
     # Theme
     "django_select2",
     "django_forms_bootstrap",
@@ -496,9 +499,37 @@ REST_FRAMEWORK_EXTENSIONS = {
     "DEFAULT_PARENT_LOOKUP_KWARG_NAME_PREFIX": "",
 }
 
+# OpenAPI schema, /api/v3/ only -- see geonode.api.v3.schema.
+#
+# REST_FRAMEWORK above deliberately has no DEFAULT_SCHEMA_CLASS; setting one
+# globally would apply it outside v3 too.
+SPECTACULAR_SETTINGS = {
+    "TITLE": "GeoNode API v3",
+    "DESCRIPTION": (
+        "Version 3 of the GeoNode REST API. Plain Django REST Framework: field "
+        "selection is the single `fields` query parameter, and a trailing slash "
+        "is required on every path."
+    ),
+    "VERSION": "3.0.0",
+    "SCHEMA_PATH_PREFIX": "/api/v3",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "PREPROCESSING_HOOKS": ["geonode.api.v3.schema.exclude_non_v3_endpoints"],
+    "COMPONENT_SPLIT_REQUEST": True,
+    # with ?fields= no response field is guaranteed, read-only fields must not be marked as required
+    "COMPONENT_NO_READ_ONLY_REQUIRED": True,
+    # the schema is the public contract and lists every v3 endpoint, also the admin-only ones
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    # swagger and redoc served from static files, not from a CDN: offline and strict CSP deployments work
+    "SWAGGER_UI_DIST": "SIDECAR",
+    "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
+    "REDOC_DIST": "SIDECAR",
+}
+
 REST_API_DEFAULT_PAGE = os.getenv("REST_API_DEFAULT_PAGE", 1)
 REST_API_DEFAULT_PAGE_SIZE = os.getenv("REST_API_DEFAULT_PAGE_SIZE", 10)
 REST_API_DEFAULT_PAGE_QUERY_PARAM = os.getenv("REST_API_DEFAULT_PAGE_QUERY_PARAM", "page_size")
+# upper bound of page_size on API v3, a bigger value is clamped
+REST_API_V3_MAX_PAGE_SIZE = int(os.getenv("REST_API_V3_MAX_PAGE_SIZE", 200))
 
 REST_API_PRESETS = {
     "bare": {"exclude[]": ["*"], "include[]": ["pk", "title"]},
