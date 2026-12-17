@@ -128,7 +128,6 @@ class Dataset(ResourceBase):
     )
 
     is_mosaic = models.BooleanField(_("Is mosaic?"), default=False)
-    has_time = models.BooleanField(_("Has time?"), default=False)
     has_elevation = models.BooleanField(_("Has elevation?"), default=False)
     time_regex = models.CharField(_("Time regex"), max_length=128, null=True, blank=True, choices=TIME_REGEX)
     elevation_regex = models.CharField(_("Elevation regex"), max_length=128, null=True, blank=True)

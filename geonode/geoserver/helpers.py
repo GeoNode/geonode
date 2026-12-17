@@ -1847,14 +1847,16 @@ def set_time_info(layer, attribute, end_attribute, presentation, precision_value
                            'months', 'years'
     :param enabled: defaults to True
     """
-    layer = gs_catalog.get_layer(layer.name)
-    if layer is None:
+    gs_layer = gs_catalog.get_layer(layer.name)
+    if gs_layer is None:
         raise ValueError(f"no such layer: {layer.name}")
-    resource = layer.resource if layer else None
+    resource = gs_layer.resource
     if not resource:
         resources = gs_catalog.get_resources(stores=[layer.name])
         if resources:
             resource = resources[0]
+    if not resource:
+        raise ValueError(f"no resource found for layer: {layer.name}")
 
     resolution = None
     if precision_value and precision_step:
@@ -1862,50 +1864,41 @@ def set_time_info(layer, attribute, end_attribute, presentation, precision_value
     info = DimensionInfo(
         "time", enabled, presentation, resolution, "ISO8601", None, attribute=attribute, end_attribute=end_attribute
     )
-    if resource and hasattr(resource, "metadata") and resource.metadata:
-        metadata = dict(resource.metadata or {})
-    else:
-        metadata = dict({})
+    metadata = dict(getattr(resource, "metadata", None) or {})
     metadata["time"] = info
-
-    if resource and hasattr(resource, "metadata") and resource.metadata:
-        resource.metadata = metadata
-    else:
-        setattr(resource, "metadata", metadata)
-
-    if resource:
-        gs_catalog.save(resource)
+    resource.metadata = metadata
+    gs_catalog.save(resource)
 
 
 def get_time_info(layer):
     """
     Get the time configuration for a layer
     """
-    time_info = {}
     gs_layer = gs_catalog.get_layer(name=layer.name)
-    if gs_layer is not None:
-        gs_time_info = gs_layer.resource.metadata.get("time")
-        if gs_time_info.enabled:
-            _attr = layer.attributes.filter(attribute=gs_time_info.attribute).first()
-            time_info["attribute"] = _attr.pk if _attr else None
-            if gs_time_info.end_attribute is not None:
-                end_attr = layer.attributes.filter(attribute=gs_time_info.end_attribute).first()
-                time_info["end_attribute"] = end_attr.pk if end_attr else None
-            time_info["presentation"] = gs_time_info.presentation
-            lookup_value = sorted(list(gs_time_info._lookup), key=lambda x: x[1], reverse=True)
-            if gs_time_info.resolution is not None:
-                res = gs_time_info.resolution // 1000
-                for el in lookup_value:
-                    if res % el[1] == 0:
-                        time_info["precision_value"] = res // el[1]
-                        time_info["precision_step"] = el[0]
-                        break
-            else:
-                time_info["precision_value"] = gs_time_info.resolution
-                time_info["precision_step"] = "seconds"
-        return time_info
-    else:
+    if gs_layer is None:
         return None
+    metadata = getattr(gs_layer.resource, "metadata", None) or {}
+    gs_time_info = metadata.get("time")
+    time_info = {"enabled": bool(gs_time_info and gs_time_info.enabled)}
+    if time_info["enabled"]:
+        _attr = layer.attributes.filter(attribute=gs_time_info.attribute).first()
+        time_info["attribute"] = _attr.pk if _attr else None
+        if gs_time_info.end_attribute is not None:
+            end_attr = layer.attributes.filter(attribute=gs_time_info.end_attribute).first()
+            time_info["end_attribute"] = end_attr.pk if end_attr else None
+        time_info["presentation"] = gs_time_info.presentation
+        lookup_value = sorted(list(gs_time_info._lookup), key=lambda x: x[1], reverse=True)
+        if gs_time_info.resolution is not None:
+            res = gs_time_info.resolution // 1000
+            for el in lookup_value:
+                if res % el[1] == 0:
+                    time_info["precision_value"] = res // el[1]
+                    time_info["precision_step"] = el[0]
+                    break
+        else:
+            time_info["precision_value"] = gs_time_info.resolution
+            time_info["precision_step"] = "seconds"
+    return time_info
 
 
 ogc_server_settings = OGC_Servers_Handler(settings.OGC_SERVER)["default"]

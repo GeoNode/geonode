@@ -18,6 +18,7 @@
 #########################################################################
 from io import BytesIO
 import logging
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from urllib.parse import urljoin
@@ -678,8 +679,134 @@ class DatasetsApiTests(APITestCase):
         url = reverse("datasets-timeseries", args=(layer.id,))
         self.client.login(username="timeseries_viewer", password="timeseries_viewer_password")
 
-        response = self.client.put(url, data={"has_time": False}, format="json")
+        response = self.client.put(url, data={"enabled": False}, format="json")
         self.assertEqual(403, response.status_code)
+
+    def _create_time_dataset(self, name, with_date_attribute=True):
+        """Create a vector dataset, optionally with a date attribute."""
+        dataset = create_single_dataset(name)
+        date_attribute = None
+        if with_date_attribute:
+            date_attribute = Attribute.objects.create(
+                dataset=dataset, attribute="event_date", attribute_type="xsd:dateTime"
+            )
+        return dataset, date_attribute
+
+    def test_timeseries_get_not_supported(self):
+        dataset, _ = self._create_time_dataset("ts_get_not_supported", with_date_attribute=False)
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.get(reverse("datasets-timeseries", args=(dataset.id,)))
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual({"supports_time": False}, response.json())
+
+    @patch("geonode.layers.api.views.get_time_info")
+    def test_timeseries_get_disabled(self, mock_get_time_info):
+        dataset, _ = self._create_time_dataset("ts_get_disabled")
+        mock_get_time_info.return_value = {"enabled": False}
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.get(reverse("datasets-timeseries", args=(dataset.id,)))
+
+        self.assertEqual(200, response.status_code)
+        self.assertTrue(response.json()["supports_time"])
+        self.assertFalse(response.json()["enabled"])
+
+    @patch("geonode.layers.api.views.get_time_info")
+    def test_timeseries_get_enabled(self, mock_get_time_info):
+        dataset, date_attribute = self._create_time_dataset("ts_get_enabled")
+        mock_get_time_info.return_value = {"enabled": True, "attribute": date_attribute.pk, "presentation": "LIST"}
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.get(reverse("datasets-timeseries", args=(dataset.id,)))
+
+        self.assertEqual(200, response.status_code)
+        self.assertTrue(response.json()["supports_time"])
+        self.assertTrue(response.json()["enabled"])
+        self.assertEqual(date_attribute.pk, response.json()["attribute"])
+        self.assertEqual("LIST", response.json()["presentation"])
+
+    @patch("geonode.layers.api.views.get_time_info")
+    def test_timeseries_get_layer_missing_in_geoserver(self, mock_get_time_info):
+        dataset, _ = self._create_time_dataset("ts_get_missing")
+        mock_get_time_info.return_value = None
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.get(reverse("datasets-timeseries", args=(dataset.id,)))
+
+        self.assertEqual(404, response.status_code)
+
+    @patch("geonode.layers.api.views.resource_manager_registry")
+    def test_timeseries_put_enable(self, mock_registry):
+        dataset, date_attribute = self._create_time_dataset("ts_put_enable")
+        manager = mock_registry.get_for_instance.return_value
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)),
+            data={"enabled": True, "attribute": date_attribute.pk, "presentation": "LIST"},
+            format="json",
+        )
+
+        self.assertEqual(200, response.status_code)
+        time_info = manager.exec.call_args.kwargs["time_info"]
+        self.assertTrue(time_info["enabled"])
+        self.assertEqual("event_date", time_info["attribute"])
+        manager.update.assert_called_once()
+
+    @patch("geonode.layers.api.views.resource_manager_registry")
+    def test_timeseries_put_disable(self, mock_registry):
+        dataset, _ = self._create_time_dataset("ts_put_disable")
+        manager = mock_registry.get_for_instance.return_value
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)), data={"enabled": False}, format="json"
+        )
+
+        self.assertEqual(200, response.status_code)
+        self.assertFalse(manager.exec.call_args.kwargs["time_info"]["enabled"])
+        manager.update.assert_called_once()
+
+    @patch("geonode.layers.api.views.resource_manager_registry")
+    def test_timeseries_put_enable_without_attribute(self, mock_registry):
+        dataset, _ = self._create_time_dataset("ts_put_no_attribute")
+        manager = mock_registry.get_for_instance.return_value
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)), data={"enabled": True}, format="json"
+        )
+
+        self.assertEqual(400, response.status_code)
+        manager.exec.assert_not_called()
+
+    @patch("geonode.layers.api.views.resource_manager_registry")
+    def test_timeseries_put_geoserver_error(self, mock_registry):
+        dataset, date_attribute = self._create_time_dataset("ts_put_error")
+        manager = mock_registry.get_for_instance.return_value
+        manager.exec.side_effect = Exception("GeoServer unavailable")
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)),
+            data={"enabled": True, "attribute": date_attribute.pk},
+            format="json",
+        )
+
+        self.assertEqual(500, response.status_code)
+        manager.update.assert_not_called()
+
+    def test_timeseries_put_not_supported(self):
+        dataset, _ = self._create_time_dataset("ts_put_not_supported", with_date_attribute=False)
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)), data={"enabled": False}, format="json"
+        )
+
+        self.assertEqual(400, response.status_code)
 
     def test_valid_metadata_file(self):
         layer = Dataset.objects.first()

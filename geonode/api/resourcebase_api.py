@@ -128,7 +128,6 @@ class CommonModelApi(ModelResource):
         "detail_url",
         "rating",
         "group__name",
-        "has_time",
         "is_approved",
         "is_published",
         "dirty_state",
@@ -186,21 +185,10 @@ class CommonModelApi(ModelResource):
         if types:
             for the_type in types:
                 if the_type in LAYER_TYPES:
-                    super_type = the_type
-                    if "vector_time" == the_type:
-                        super_type = "vector"
                     if filtered:
-                        if "time" in the_type:
-                            filtered = filtered | semi_filtered.filter(Layer___subtype=super_type).exclude(
-                                Layer___has_time=False
-                            )
-                        else:
-                            filtered = filtered | semi_filtered.filter(Layer___subtype=super_type)
+                        filtered = filtered | semi_filtered.filter(Layer___subtype=the_type)
                     else:
-                        if "time" in the_type:
-                            filtered = semi_filtered.filter(Layer___subtype=super_type).exclude(Layer___has_time=False)
-                        else:
-                            filtered = semi_filtered.filter(Layer___subtype=super_type)
+                        filtered = semi_filtered.filter(Layer___subtype=the_type)
                 else:
                     _type_filter = FILTER_TYPES[the_type].__name__.lower()
                     if filtered:
@@ -348,7 +336,7 @@ class CommonModelApi(ModelResource):
         """
         Format the objects for output in a response.
         """
-        for key in ("site_url", "has_time"):
+        for key in ("site_url",):
             if key in self.VALUES:
                 idx = self.VALUES.index(key)
                 del self.VALUES[idx]
