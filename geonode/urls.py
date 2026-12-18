@@ -32,6 +32,10 @@ from django.views.i18n import JavaScriptCatalog
 from django.contrib.sitemaps.views import sitemap
 
 import geonode.proxy.urls
+from geonode.api_proxy import (
+    graphhopper_endpoint,
+    nominatim_endpoint,
+)
 from geonode.upload.api.views import ImporterViewSet, ResourceImporter
 from . import views
 from . import version
@@ -197,6 +201,13 @@ if "djmp" in settings.INSTALLED_APPS:
 
 # Set up proxy
 urlpatterns += geonode.proxy.urls.urlpatterns
+
+# API proxies
+urlpatterns += [
+    re_path(r"^my_geonode/graphhopper/endpoint/?$", graphhopper_endpoint, name="my_geonode_graphhopper_endpoint"),
+    re_path(r"^graphhopper/endpoint/?$", graphhopper_endpoint, name="graphhopper_endpoint"),
+    re_path(r"^nominatim/endpoint/?$", nominatim_endpoint, name="nominatim_endpoint"),
+]
 
 # Serve static files
 urlpatterns += staticfiles_urlpatterns()
