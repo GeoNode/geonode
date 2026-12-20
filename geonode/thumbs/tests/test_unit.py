@@ -21,10 +21,11 @@ import re
 import uuid
 
 from io import BytesIO
-from PIL import Image
+from PIL import Image, ImageChops
 
 from unittest.mock import patch, PropertyMock, MagicMock
 from django.conf import settings
+from django.test import override_settings
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Polygon
 from django.core.files.base import ContentFile
@@ -147,6 +148,16 @@ class ThumbnailsUtilsUnitTest(GeoNodeBaseSimpleTestSupport):
                 )
             )
             _mck.assert_called_once()
+
+    @override_settings(THUMBNAIL_SIZE={"width": 500, "height": 200})
+    def test_scale_keeps_aspect_ratio(self):
+        """A wide image is scaled to fit the thumbnail without being squashed."""
+        image = Image.new("RGB", (400, 100), "red")
+        thumb = utils.ThumbnailAlgorithms.scale(image)
+        self.assertEqual(thumb.size, (500, 200))
+        # 400x100 fits 500x200 at 1.25x: a 500x125 band, centred vertically
+        white = Image.new("RGB", thumb.size, "white")
+        self.assertEqual(ImageChops.difference(thumb, white).getbbox(), (0, 37, 500, 162))
 
 
 class ThumbnailsUnitTest(GeoNodeBaseTestSupport):
