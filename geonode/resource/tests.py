@@ -33,7 +33,7 @@ from geonode.base.populate_test_data import create_models
 from geonode.tests.base import GeoNodeBaseTestSupport
 from geonode.resource.manager import BaseResourceManager
 from geonode.base.models import LinkedResource, ResourceBase, Region, Thesaurus, ThesaurusKeyword
-from geonode.layers.models import Dataset
+from geonode.layers.models import Dataset, Style
 from geonode.services.models import Service
 from geonode.documents.models import Document
 from geonode.maps.models import Map, MapLayer
@@ -166,6 +166,56 @@ class TestResourceManager(GeoNodeBaseTestSupport):
         self.assertTrue(res)
         # After dataset delete
         self.assertEqual(MapLayer.objects.filter(name="geonode:test_delete_dataset").count(), 0)
+
+    def _create_dataset_with_styles(self, name, default_style, styles):
+        dataset = create_single_dataset(name)
+        dataset.default_style = default_style
+        dataset.save()
+        dataset.styles.set(styles)
+        return dataset
+
+    def test_delete_dataset_removes_exclusive_styles(self):
+        default_style = Style.objects.create(name="exclusive_default")
+        associated_style = Style.objects.create(name="exclusive_associated")
+        unrelated_style = Style.objects.create(name="unrelated")
+        # the default style is also one of the associated styles
+        dataset = self._create_dataset_with_styles(
+            "dataset_exclusive_styles", default_style, [default_style, associated_style]
+        )
+
+        self.assertTrue(self.rm.delete(dataset.uuid, instance=dataset))
+
+        self.assertFalse(Dataset.objects.filter(pk=dataset.pk).exists())
+        self.assertFalse(Style.objects.filter(pk__in=[default_style.pk, associated_style.pk]).exists())
+        self.assertTrue(Style.objects.filter(pk=unrelated_style.pk).exists())
+
+    def test_delete_dataset_removes_default_style_not_in_associated_styles(self):
+        default_style = Style.objects.create(name="default_only")
+        dataset = self._create_dataset_with_styles("dataset_default_only", default_style, [])
+
+        self.assertTrue(self.rm.delete(dataset.uuid, instance=dataset))
+
+        self.assertFalse(Style.objects.filter(pk=default_style.pk).exists())
+
+    def test_delete_dataset_preserves_shared_styles(self):
+        style_a = Style.objects.create(name="shared_a")
+        style_b = Style.objects.create(name="shared_b")
+        # each style is the default of one dataset and only associated to the other one
+        first = self._create_dataset_with_styles("dataset_shared_first", style_a, [style_b])
+        second = self._create_dataset_with_styles("dataset_shared_second", style_b, [style_a])
+
+        self.assertTrue(self.rm.delete(first.uuid, instance=first))
+
+        second.refresh_from_db()
+        self.assertEqual(second.default_style, style_b)
+        self.assertEqual(list(second.styles.all()), [style_a])
+
+        # once the last dataset using them is gone, the styles are removed too
+        self.assertTrue(self.rm.delete(second.uuid, instance=second))
+        self.assertFalse(Style.objects.filter(pk__in=[style_a.pk, style_b.pk]).exists())
+
+        # deleting again is a no-op
+        self.assertFalse(self.rm.delete(second.uuid, instance=second))
 
     def test_create(self):
         dt = Dataset.objects.filter(uuid__isnull=False).exclude(uuid="").first()

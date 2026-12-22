@@ -32,6 +32,7 @@ from guardian.shortcuts import assign_perm, get_anonymous_user
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.query import QuerySet
 from django.contrib.auth.models import Group
 from django.contrib.auth import get_user_model
@@ -71,7 +72,7 @@ from ..base import enumerations
 from ..security.utils import AdvancedSecurityWorkflowManager
 from ..layers.metadata import parse_metadata
 from ..documents.models import Document
-from ..layers.models import Dataset, Attribute
+from ..layers.models import Dataset, Attribute, Style
 from ..maps.models import Map
 from ..storage.manager import storage_manager
 
@@ -305,8 +306,14 @@ class BaseResourceManager(ResourceManagerInterface):
                         ResourceBase.objects.cleanup_uploaded_files(resource_id=_resource.id)
 
                         try:
-                            _resource.get_real_instance().styles.delete()
-                            _resource.get_real_instance().default_style.delete()
+                            _dataset = _resource.get_real_instance()
+                            _other_datasets = Dataset.objects.exclude(pk=_dataset.pk)
+                            # Styles shared with other datasets must be preserved
+                            Style.objects.filter(
+                                Q(dataset_styles=_dataset) | Q(dataset_default_style=_dataset)
+                            ).exclude(
+                                Q(dataset_styles__in=_other_datasets) | Q(dataset_default_style__in=_other_datasets)
+                            ).delete()
                         except Exception as e:
                             logger.debug(f"Error occurred while trying to delete the Dataset Styles: {e}")
                         self.remove_permissions(
