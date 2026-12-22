@@ -181,7 +181,10 @@ class BaseRasterFileHandler(BaseHandler):
             f"{publisher.cat.service_url}/workspaces/{resource.workspace}/"
             f"coveragestores/{resource.alternate.split(':')[-1]}.xml"
         )
-        payload = f"<coverageStore><url>{asset.location[0]}</url></coverageStore>"
+        # the asset also holds sidecar files (e.g. the SLD) in no particular order
+        base_name = Path(files["base_file"]).name
+        location = next((p for p in asset.location if Path(p).name == base_name), asset.location[0])
+        payload = f"<coverageStore><url>{location}</url></coverageStore>"
 
         response = publisher.cat.http_request(
             url=update_url, data=payload, method="PUT", headers={"Content-Type": "application/xml"}

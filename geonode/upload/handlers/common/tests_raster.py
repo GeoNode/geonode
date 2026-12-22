@@ -232,3 +232,18 @@ class TestBaseRasterFileHandler(TestCase):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
             ExecutionRequest.objects.filter(exec_id=exec_id).delete()
+
+    @patch("geonode.upload.publisher.DataPublisher")
+    @patch("geonode.upload.handlers.common.raster.BaseHandler.create_asset_and_link")
+    def test_create_asset_and_link_points_store_to_raster(self, create_asset, publisher):
+        """
+        The coverage store must point to the raster even if a sidecar file comes first in the asset
+        """
+        create_asset.return_value = MagicMock(location=["/assets/x/sample.sld", "/assets/x/sample.tif"])
+        http_request = publisher.return_value.cat.http_request
+        files = {"base_file": "/tmp/upload/sample.tif", "sld_file": "/tmp/upload/sample.sld"}
+
+        self.handler.create_asset_and_link(self.layer, files)
+
+        payload = http_request.call_args_list[0].kwargs["data"]
+        self.assertEqual("<coverageStore><url>/assets/x/sample.tif</url></coverageStore>", payload)
