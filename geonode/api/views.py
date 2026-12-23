@@ -21,10 +21,7 @@ import json
 
 from django.utils import timezone
 from django.http import HttpResponse
-from django.contrib.auth import get_user_model
 from django.views.decorators.csrf import csrf_exempt
-
-from guardian.models import Group
 
 from oauth2_provider.models import AccessToken
 from oauth2_provider.exceptions import OAuthToolkitError, FatalClientError
@@ -32,7 +29,6 @@ from allauth.account.utils import user_field, user_email, user_username
 
 from geonode.security.registry import permissions_registry
 from ..utils import json_response
-from ..decorators import superuser_or_apiauth
 from ..base.auth import get_token_object_from_session, get_auth_token
 
 from rest_framework.views import APIView
@@ -123,44 +119,3 @@ def verify_token(request):
             )
 
     return HttpResponse(json.dumps({"error": "invalid_request"}), status=403, content_type="application/json")
-
-
-@csrf_exempt
-@superuser_or_apiauth()
-def roles(request):
-    groups = [group.name for group in Group.objects.all()]
-    groups.append("admin")
-
-    return HttpResponse(json.dumps({"groups": groups}), content_type="application/json")
-
-
-@csrf_exempt
-@superuser_or_apiauth()
-def users(request):
-    user_name = request.path_info.rsplit("/", 1)[-1]
-    User = get_user_model()
-
-    if user_name is None or not user_name or user_name == "users":
-        users = [user for user in User.objects.all()]
-    else:
-        users = [user for user in User.objects.filter(username=user_name)]
-
-        if not users:
-            # Try using the user email
-            users = [user for user in User.objects.filter(email=user_name)]
-
-    json_object = []
-    for user in users:
-        groups = [group.name for group in user.groups.all()]
-        if user.is_superuser:
-            groups.append("admin")
-
-        json_object.append({"username": user.username, "groups": groups})
-
-    return HttpResponse(json.dumps({"users": json_object}), content_type="application/json")
-
-
-@csrf_exempt
-@superuser_or_apiauth()
-def admin_role(request):
-    return HttpResponse(json.dumps({"adminRole": "admin"}), content_type="application/json")

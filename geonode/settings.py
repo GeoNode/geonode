@@ -751,9 +751,6 @@ AUTH_EXEMPT_URLS = (
     f"{FORCE_SCRIPT_NAME}/account/*",
     f"{FORCE_SCRIPT_NAME}/static/*",
     f"{FORCE_SCRIPT_NAME}/api/o/*",
-    f"{FORCE_SCRIPT_NAME}/api/roles",
-    f"{FORCE_SCRIPT_NAME}/api/adminRole",
-    f"{FORCE_SCRIPT_NAME}/api/users",
     f"{FORCE_SCRIPT_NAME}/api/datasets",
     r"^/i18n/setlang/?$",
 )
@@ -850,12 +847,6 @@ OAUTH2_PROVIDER_GRANT_MODEL = "oauth2_provider.Grant"
 OAUTH2_PROVIDER_REFRESH_TOKEN_MODEL = "oauth2_provider.RefreshToken"
 
 OAUTH2_DEFAULT_BACKEND_CLIENT_NAME = os.environ.get("OAUTH2_DEFAULT_BACKEND_CLIENT_NAME", "GeoServer")
-
-# In order to protect oauth2 REST endpoints, used by GeoServer to fetch user roles and
-# infos, you should set this key and configure the "geonode REST role service"
-# accordingly. Keep it secret!
-# WARNING: If not set, the endpoint can be accessed by users without authorization.
-OAUTH2_API_KEY = os.environ.get("OAUTH2_API_KEY", None)
 
 # 1 day expiration time by default
 ACCESS_TOKEN_EXPIRE_SECONDS = int(os.getenv("ACCESS_TOKEN_EXPIRE_SECONDS", "86400"))
