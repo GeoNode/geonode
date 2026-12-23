@@ -15,7 +15,7 @@ def add_openid_scope(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("base", "0102_alter_resourcebase_options"),
+        ("base", "0105_linkedresource_metadata_relation_type"),
         ("oauth2_provider", "0001_initial"),
     ]
 
