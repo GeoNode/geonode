@@ -8,12 +8,12 @@ Before proceed to the Docker installation for the vanilla GeoNode or GeoNode pro
 sudo apt update
 sudo apt install -y software-properties-common
 sudo add-apt-repository universe
-sudo apt install curl python3.12-venv git
+sudo apt install curl python3.14-venv git
 ```
 
-### Docker Setup for Ubuntu 24.04
+### Docker Setup for Ubuntu 26.04
 
-To prepare an Ubuntu 24.04 machine with Docker and Docker Compose you can follow the steps below:
+To prepare an Ubuntu 26.04 machine with Docker and Docker Compose you can follow the steps below:
 
 ```bash
 # Add Docker GPG key

@@ -47,6 +47,7 @@ else
 
     invoke statics
     invoke loadthesauri
+    invoke cleanup
 
     echo "Executing UWSGI server $cmd for Production"
 fi

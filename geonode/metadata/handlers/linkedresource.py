@@ -23,7 +23,7 @@ from rest_framework.reverse import reverse
 from django.utils.translation import gettext as _
 
 from geonode.base.models import ResourceBase, LinkedResource
-from geonode.metadata.handlers.abstract import MetadataHandler
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE, MetadataHandler
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +51,12 @@ class LinkedResourceHandler(MetadataHandler):
         jsonschema["properties"]["linkedresources"] = linked
         return jsonschema
 
+    @staticmethod
+    def _links(resource):
+        return LinkedResource.get_linked_resources(source=resource, relation_type=LinkedResource.METADATA_SCHEMA)
+
     def get_jsonschema_instance(self, resource, field_name, context, errors, lang=None):
-        return [{"id": str(lr.target.id), "label": lr.target.title} for lr in resource.get_linked_resources()]
+        return [{"id": str(lr.target.id), "label": lr.target.title} for lr in self._links(resource)]
 
     def update_resource(self, resource, field_name, json_instance, context, errors, **kwargs):
         data = json_instance[field_name]
@@ -61,7 +65,15 @@ class LinkedResourceHandler(MetadataHandler):
         # add requested links
         for res_id in new_ids:
             target = ResourceBase.objects.get(pk=res_id)
-            LinkedResource.objects.get_or_create(source=resource, target=target, internal=False)
+            LinkedResource.objects.get_or_create(
+                source=resource, target=target, relation_type=LinkedResource.METADATA_SCHEMA
+            )
 
         # delete remaining links
-        LinkedResource.objects.filter(source_id=resource.id, internal=False).exclude(target_id__in=new_ids).delete()
+        self._links(resource).exclude(target_id__in=new_ids).delete()
+
+    def post_save(self, resource, json_instance, context, errors, **kwargs):
+        if source := context.get(CONTEXT_COPY_SOURCE):
+            # the links set from other resources are not in the instance of the clone
+            links = LinkedResource.get_linked_resources(target=source, relation_type=LinkedResource.METADATA_SCHEMA)
+            LinkedResource.copy_incoming_links(links, resource, context["user"])

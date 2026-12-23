@@ -198,7 +198,7 @@ class OgcWmsHarvester(base.BaseHarvesterWorker):
                 "request": kind,
             }
         )
-        (wms_url, _service, _version, _request) = self._get_cleaned_url_params(self.remote_url)
+        wms_url, _service, _version, _request = self._get_cleaned_url_params(self.remote_url)
         if _service:
             params["service"] = _service
         if override_version or _version:
@@ -448,7 +448,7 @@ class OgcWmsHarvester(base.BaseHarvesterWorker):
         except (IndexError, KeyError):
             legend_url = ""
         params = {}
-        (wms_url, _service, _version, _request) = self._get_cleaned_url_params(self.remote_url)
+        wms_url, _service, _version, _request = self._get_cleaned_url_params(self.remote_url)
         if _service:
             params["service"] = _service
         if _version:
@@ -555,28 +555,38 @@ class OgcWmsHarvester(base.BaseHarvesterWorker):
         )
         if not success:
             raise ThumbnailError("Thumbnail generation failed.")
-        # ref GeoNode #13010
-        # A describeLayer is perfomed to see if we can add the WDS link
-        # to the resource
+        self._update_wfs_link(geonode_resource)
+
+    def _update_wfs_link(self, geonode_resource: ResourceBase):
+        """Keep the OGC:WFS link in sync with what DescribeLayer reports (ref GeoNode #13010)."""
         response = self.wms_call(
             kind="DescribeLayer", override_version="1.1.1", additional_params={"layers": geonode_resource.alternate}
         )
-        # check if the owsType is WFS
+        if not response:
+            return
         description = etree.fromstring(response.content, parser=XML_PARSER).find("LayerDescription")
-        if response and description:
-            url = description.attrib.get("owsUrl") or description.attrib.get("wfs") or geonode_resource.ows_url
-            if description.attrib.get("owsType") == "WFS":
-                Link.objects.get_or_create(
-                    resource=geonode_resource,
-                    url=url,
+        if description is None:
+            return
+        # The link builder can't recreate this link for remote layers, so this is the only place that maintains it
+        if description.attrib.get("owsType") == "WFS":
+            url = (
+                description.attrib.get("owsURL")
+                or description.attrib.get("owsUrl")
+                or description.attrib.get("wfs")
+                or geonode_resource.ows_url
+            )
+            Link.objects.update_or_create(
+                resource=geonode_resource,
+                link_type="OGC:WFS",
+                defaults=dict(
                     name=f"OGC WFS: {geonode_resource.workspace} Service",
-                    defaults=dict(
-                        extension="html",
-                        url=url,
-                        mime="text/html",
-                        link_type="OGC:WFS",
-                    ),
-                )
+                    extension="html",
+                    url=url,
+                    mime="text/html",
+                ),
+            )
+        else:
+            Link.objects.filter(resource=geonode_resource, link_type="OGC:WFS").delete()
 
 
 def _get_nsmap(original: typing.Dict):

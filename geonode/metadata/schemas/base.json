@@ -154,10 +154,18 @@
     "maxLength": 255
   },
   "spatial_representation_type": {
-    "type": ["string", "null"],
+    "type": "object",
     "title": "spatial representation type",
     "description": "method used to represent geographic information in the dataset.",
-    "maxLength": 255
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      }
+    },
+    "required": ["id"]
   }
 
 }

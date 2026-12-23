@@ -226,6 +226,21 @@ def initialized(ctx):
         ctx.run(f"date > {lockfile}")
 
 
+@task
+def cleanup(ctx):
+    """Remove the temporary fixture files from the shared /tmp volume once they have been loaded."""
+    print("**************************cleanup fixtures*************************")
+    for path in [
+        "/tmp/default_oauth_apps_docker.json",
+        "/tmp/default_site.json",
+        "/tmp/django_admin_docker.json",
+    ]:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def _docker_host_ip():
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

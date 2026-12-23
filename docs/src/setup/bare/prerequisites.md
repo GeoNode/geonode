@@ -8,9 +8,9 @@ All guides will first install and configure the system to run it in `DEBUG` mode
 !!! Warning
     Those guides are not meant to be used on a production system. There will be dedicated chapters that will show you some hints to optimize GeoNode for a production-ready machine. In any case, we strongly suggest to task an experienced DevOp or System Administrator before exposing your server to the WEB.
 
-### Ubuntu 24.04
+### Ubuntu 26.04
 
-This part of the documentation describes the complete setup process for GeoNode on an `Ubuntu 24.04 LTS` 64-bit clean environment (Desktop or Server).
+This part of the documentation describes the complete setup process for GeoNode on an `Ubuntu 26.04 LTS` 64-bit clean environment (Desktop or Server).
 
 All examples use shell commands that you must enter on a local terminal or a remote shell.
 
@@ -50,8 +50,8 @@ First, we are going to install all the system packages needed for the GeoNode se
 # Install packages from GeoNode core
 sudo apt install -y --allow-downgrades \
   build-essential \
-  python3-gdal=3.8.4+dfsg-3ubuntu3 gdal-bin=3.8.4+dfsg-3ubuntu3 libgdal-dev=3.8.4+dfsg-3ubuntu3 \
-  python3-all-dev python3.12-dev python3.12-venv \
+  python3-gdal=3.12.2+dfsg-1build2 gdal-bin=3.12.2+dfsg-1build2 libgdal-dev=3.12.2+dfsg-1build2 \
+  python3-all-dev python3.14-dev python3.14-venv \
   libxml2 libxml2-dev gettext zlib1g-dev \
   libxslt1-dev libjpeg-dev libpng-dev libpq-dev \
   software-properties-common \
@@ -64,14 +64,14 @@ sudo apt install openjdk-11-jdk-headless default-jdk-headless -y
 
 # Verify GDAL version
 gdalinfo --version
-  $> GDAL 3.8.4, released 2024/02/08
+  $> GDAL 3.12.2 "Chicoutimi", released 2026/02/03
 
 # Verify Python version
-python3.12 --version
-  $> Python 3.12.3
+python3.14 --version
+  $> Python 3.14.4
 
-which python3.12
-  $> /usr/bin/python3.12
+which python3.14
+  $> /usr/bin/python3.14
 
 # Verify Java version
 java -version

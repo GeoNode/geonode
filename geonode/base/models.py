@@ -967,6 +967,7 @@ class ResourceBase(PolymorphicModel, PermissionLevelMixin, ItemBase):
 
     @property
     def can_have_wfs_links(self):
+        """Whether WFS links can be built from `ows_url`; remote layers may still get one from their harvester."""
         return self.subtype in {"vector", "tabular"}
 
     @property
@@ -2001,14 +2002,34 @@ class LinkManager(models.Manager):
 
 
 class LinkedResource(models.Model):
+    # relation_type is a free string, read it as: <source> <relation_type> <target>
+    RELATED = "related"
+    # managed by the metadata editor
+    METADATA_SCHEMA = "metadata_schema"
+    USES = "uses"
+    CLONE_OF = "clone_of"
+
+    # can't be written through the API
+    SYSTEM_RELATION_TYPES = frozenset({METADATA_SCHEMA, USES, CLONE_OF})
+
     source = models.ForeignKey(
         ResourceBase, related_name="linked_to", blank=False, null=False, on_delete=models.CASCADE
     )
     target = models.ForeignKey(ResourceBase, related_name="linked_by", blank=True, null=False, on_delete=models.CASCADE)
-    internal = models.BooleanField(null=False, default=False)
+    relation_type = models.CharField(max_length=255, default=RELATED)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["source", "target", "relation_type"], name="unique_linked_resource")
+        ]
+
+    @property
+    def internal(self):
+        # deprecated, superseded by relation_type
+        return self.relation_type == self.USES
 
     @classmethod
-    def get_linked_resources(cls, source: ResourceBase = None, target: ResourceBase = None, is_internal: bool = None):
+    def get_linked_resources(cls, source: ResourceBase = None, target: ResourceBase = None, relation_type: str = None):
         if source is None and target is None:
             raise ValueError("Both source and target filters missing")
 
@@ -2017,20 +2038,49 @@ class LinkedResource(models.Model):
             qs = qs.filter(source=source).select_related("target")
         if target:
             qs = qs.filter(target=target).select_related("source")
-        if is_internal is not None:
-            qs = qs.filter(internal=is_internal)
+        if relation_type is not None:
+            qs = qs.filter(relation_type=relation_type)
         return qs
 
     @classmethod
-    def get_target_ids(cls, source: ResourceBase, is_internal: bool = None):
+    def get_target_ids(cls, source: ResourceBase, relation_type: str = None):
         sub = LinkedResource.objects.filter(source=source).values_list("target_id", flat=True)
-        if is_internal is not None:
-            sub = sub.filter(internal=is_internal)
+        if relation_type is not None:
+            sub = sub.filter(relation_type=relation_type)
         return sub
 
     @classmethod
-    def get_targets(cls, source: ResourceBase, is_internal: bool = None):
-        return ResourceBase.objects.filter(id__in=cls.get_target_ids(source, is_internal))
+    def get_targets(cls, source: ResourceBase, relation_type: str = None):
+        return ResourceBase.objects.filter(id__in=cls.get_target_ids(source, relation_type))
+
+    @classmethod
+    def copy_links(cls, source: ResourceBase, clone: ResourceBase, user=None):
+        """
+        Give a clone the links of its source and record which resource it was cloned from.
+        The METADATA_SCHEMA links are metadata: they are cloned by their handler, not here.
+        """
+        links = cls.objects.exclude(relation_type__in=(cls.METADATA_SCHEMA, cls.CLONE_OF))
+        with transaction.atomic():
+            for target_id, relation_type in links.filter(source=source).values_list("target_id", "relation_type"):
+                cls.objects.get_or_create(source=clone, target_id=target_id, relation_type=relation_type)
+            cls.copy_incoming_links(links.filter(target=source), clone, user)
+            cls.objects.create(source=clone, target=source, relation_type=cls.CLONE_OF)
+
+    @classmethod
+    def copy_incoming_links(cls, links, clone: ResourceBase, user=None):
+        """
+        Relate to a clone the resources that `links` relate to its source.
+        They belong to other resources: they are cloned only if RESOURCE_CLONE_INCOMING_LINKS
+        is set, for the resources `user` could link by hand
+        """
+        if not (settings.RESOURCE_CLONE_INCOMING_LINKS and user):
+            return
+        from geonode.security.registry import permissions_registry
+
+        for link in links.select_related("source"):
+            # a link is part of the metadata of the resource it starts from
+            if permissions_registry.user_has_perm(user, link.source, "change_resourcebase_metadata"):
+                cls.objects.get_or_create(source=link.source, target=clone, relation_type=link.relation_type)
 
     @classmethod
     def resolve_targets(cls, linked_resources):

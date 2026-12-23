@@ -25,9 +25,9 @@ classifiers = [
 # Core dependencies (consolidated from requirements.txt)
 dependencies = [
     "Pillow==13.0.0",
-    "lxml==6.1.3",
+    "lxml==6.2.1",
     "psycopg2==2.9.13",
-    "Django==5.2.18",
+    "Django==5.2.20",
 
     # Other
     "beautifulsoup4==4.12.3",
@@ -35,7 +35,7 @@ dependencies = [
     "urllib3==2.8.0",
     "python-slugify==8.0.4",
     "decorator==5.1.1",
-    "celery==5.6.3",
+    "celery==5.7.0",
     "Deprecated==1.2.14",
     "jsonschema==4.22.0",
     "rdflib==6.3.2",
@@ -53,14 +53,14 @@ dependencies = [
     "django-markdownify==0.9.5",
     "django-mptt==0.16.0",
     "django-treebeard==4.7.1",
-    "django-guardian<3.5.1",
+    "django-guardian<3.5.4",
     "django-downloadview==2.4.0",
     "django-polymorphic==4.11.6",
     "django-tastypie<0.15.0",
     "django-uuid-upload-path==1.0.0",
     "django-widget-tweaks==1.5.0",
     "django-sequences==3.0",
-    "oauthlib==4.0.0",
+    "oauthlib==4.0.1",
     "pyjwt==2.15.1",
     "redis==8.1.0",
 
@@ -68,7 +68,7 @@ dependencies = [
     "pycsw @ https://github.com/geopython/pycsw/archive/refs/tags/3.0.0-beta1.zip",
     "pyproj<3.8.0",
     "OWSLib==0.34.1",
-    "SQLAlchemy==2.0.54",
+    "SQLAlchemy==2.0.57",
     "Shapely==2.1.2",
     "mercantile==1.2.1",
     "numpy==1.26.*",
@@ -111,7 +111,7 @@ dependencies = [
     "django-bootstrap3-datetimepicker-2==2.8.3",
     # storage manager dependencies
     "django-storages==1.14.3",
-    "boto3==1.43.97",
+    "boto3==1.43.125",
     # Django Caches
     "whitenoise==6.6.0",
     # Contribs
@@ -134,15 +134,13 @@ dependencies = [
     "coverage==7.16.1",
     "requests-toolbelt==1.0.0",
     "flake8==7.3.0",
-    "black==24.4.2",
-    "pytest==8.4.2",
-    "pytest-django==4.14.0",
+    "black==26.10.1",
     "pixelmatch==0.3.0",
     "factory-boy==3.3.0",
     "flaky==3.8.1",
     "selenium>=4.15.1,<5.0.0",
     # Security and audit
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     # dependency for XLSX handler
     "python-calamine==0.7.0",
     "python-magic==0.4.27",
@@ -150,9 +148,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest==8.4.2",
     "flake8==7.3.0",
-    "black==24.4.2",
+    "black==26.10.1",
     "coverage==7.16.1",
 ]
 
@@ -190,9 +187,3 @@ exclude = '''
   | node_modules
 )/
 '''
-
-
-
-[tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "geonode.settings"
-python_files = "tests.py test_*.py *_tests.py"

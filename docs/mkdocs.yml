@@ -93,6 +93,7 @@ nav:
       - Batch Sync Permissions: "admin/management_commands/batch_sync_perms.md"
       - Delete Certain GeoNode Resources: "admin/management_commands/delete_gnode_resources.md"
       - Async execution over http: "admin/management_commands/async_execution_http.md"
+      - Validate Resource Metadata: "admin/management_commands/validate_metadata.md"
     - GeoNode Async Signals: "admin/async.md"
     - Harvesting resources from remote services:
       - Overview: "admin/harvesting/harvesting_overview.md"
@@ -107,6 +108,7 @@ nav:
     - Thesauri: "admin/thesauri/thesauri.md"
   - Developer Guide: 
     - API Usage: "development/api.md"
+    - Importer hooks: "development/importer_hooks.md"
     - Metadata:
       - Intro to GeoNode metadata management: "development/metadata/intro.md"
       - Metadata app design and implementation: "development/metadata/design.md"
