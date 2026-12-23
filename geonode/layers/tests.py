@@ -393,6 +393,45 @@ class DatasetsTest(GeoNodeBaseTestSupport):
             _, kwargs = mock_get_service_handler.call_args
             self.assertIs(kwargs.get("auth_config"), remote_auth_config)
 
+    def _create_remote_dataset(self, name, subtype):
+        lyr = create_single_dataset(
+            name,
+            sourcetype=enumerations.SOURCE_TYPE_REMOTE,
+            ows_url="https://remote.example.org/geoserver/ows",
+            workspace="remoteWorkspace",
+        )
+        Dataset.objects.filter(pk=lyr.pk).update(subtype=subtype)
+        lyr.refresh_from_db()
+        return lyr
+
+    def test_prune_keeps_wfs_link_it_cannot_rebuild(self):
+        lyr = self._create_remote_dataset("remote_wms_only", "remote")
+        wfs_url = "https://remote.example.org/geoserver/wfs"
+        Link.objects.create(
+            resource=lyr, link_type="OGC:WFS", name="OGC WFS", url=wfs_url, extension="html", mime="text/html"
+        )
+        Link.objects.create(
+            resource=lyr, link_type="OGC:WMS", name="stale", url="https://old/wms", extension="html", mime="text/html"
+        )
+
+        set_resource_default_links(lyr, lyr, prune=True)
+
+        wfs_links = Link.objects.filter(resource=lyr, link_type="OGC:WFS")
+        self.assertEqual(list(wfs_links.values_list("url", flat=True)), [wfs_url])
+        wms_links = Link.objects.filter(resource=lyr, link_type="OGC:WMS")
+        self.assertEqual(list(wms_links.values_list("url", flat=True)), [lyr.ows_url])
+
+    def test_prune_rebuilds_wfs_link_for_remote_vector(self):
+        lyr = self._create_remote_dataset("remote_vector", "vector")
+        Link.objects.create(
+            resource=lyr, link_type="OGC:WFS", name="stale", url="https://old/wfs", extension="html", mime="text/html"
+        )
+
+        set_resource_default_links(lyr, lyr, prune=True)
+
+        wfs_links = Link.objects.filter(resource=lyr, link_type="OGC:WFS")
+        self.assertEqual(list(wfs_links.values_list("url", flat=True)), [lyr.ows_url])
+
     def test_get_valid_user(self):
         # Verify it accepts an admin user
         adminuser = get_user_model().objects.get(is_superuser=True)

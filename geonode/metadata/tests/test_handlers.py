@@ -1034,6 +1034,7 @@ class HandlersTests(GeoNodeBaseTestSupport):
         linked_resource = LinkedResource.objects.create(
             source=self.resource,
             target=self.extra_resource_1,
+            relation_type=LinkedResource.METADATA_SCHEMA,
         )
 
         field_name = "linkedresources"
@@ -1059,6 +1060,7 @@ class HandlersTests(GeoNodeBaseTestSupport):
         LinkedResource.objects.create(
             source=self.resource,
             target=self.extra_resource_3,
+            relation_type=LinkedResource.METADATA_SCHEMA,
         )
 
         payload_data = {"linkedresources": [{"id": self.extra_resource_1.id}, {"id": self.extra_resource_2.id}]}
@@ -1079,55 +1081,39 @@ class HandlersTests(GeoNodeBaseTestSupport):
 
         # Ensure that there is only one linked resource
         self.assertEqual(len(linked_targets), 2)
+        self.assertSetEqual({LinkedResource.METADATA_SCHEMA}, {link.relation_type for link in linked_resources})
 
-    def test_linkedresource_handler_ignores_system_relations(self):
+    def test_linkedresource_handler_manages_only_its_relation_type(self):
         """
-        Only generic links are exposed to the editor, the others are left untouched
+        Links with other relation types are not exposed to the editor and are left untouched
         """
         field_name = "linkedresources"
-        clone_of = LinkedResource.objects.create(
-            source=self.resource, target=self.extra_resource_1, relation_type=LinkedResource.RelationType.CLONE_OF
+        others = [
+            LinkedResource.objects.create(source=self.resource, target=self.extra_resource_1, relation_type=rt)
+            for rt in (LinkedResource.RELATED, LinkedResource.CLONE_OF, "custom")
+        ]
+        LinkedResource.objects.create(
+            source=self.resource, target=self.extra_resource_2, relation_type=LinkedResource.METADATA_SCHEMA
         )
-        LinkedResource.objects.create(source=self.resource, target=self.extra_resource_2)
 
         instance = self.linkedresource_handler.get_jsonschema_instance(
             self.resource, field_name, self.context, self.errors, self.lang
         )
         self.assertEqual(instance, [{"id": str(self.extra_resource_2.id), "label": self.extra_resource_2.title}])
 
+        # a target can be linked with the handler type next to the other ones
+        payload_data = {field_name: [{"id": self.extra_resource_1.id}]}
+        self.linkedresource_handler.update_resource(self.resource, field_name, payload_data, self.context, self.errors)
+        links = LinkedResource.objects.filter(source=self.resource)
+        self.assertEqual(
+            [self.extra_resource_1], [lr.target for lr in links.filter(relation_type=LinkedResource.METADATA_SCHEMA)]
+        )
+
         self.linkedresource_handler.update_resource(
             self.resource, field_name, {field_name: []}, self.context, self.errors
         )
-        self.assertEqual([clone_of], list(LinkedResource.objects.filter(source=self.resource)))
-
-    def test_linkedresource_handler_hides_map_viewer(self):
-        """
-        The viewer of a map can not be read nor changed from the editor
-        """
-        field_name = "linkedresources"
-        map = ResourceBase.objects.create(title="A map", uuid=str(uuid4()), owner=self.test_user, resource_type="map")
-        viewer = ResourceBase.objects.create(
-            title="A viewer", uuid=str(uuid4()), owner=self.test_user, resource_type="mapviewer"
-        )
-        other_viewer = ResourceBase.objects.create(
-            title="Another viewer", uuid=str(uuid4()), owner=self.test_user, resource_type="mapviewer"
-        )
-        viewer_link = LinkedResource.objects.create(source=map, target=viewer)
-        LinkedResource.objects.create(source=map, target=self.extra_resource_1)
-
-        instance = self.linkedresource_handler.get_jsonschema_instance(
-            map, field_name, self.context, self.errors, self.lang
-        )
-        self.assertEqual(instance, [{"id": str(self.extra_resource_1.id), "label": self.extra_resource_1.title}])
-
-        payload_data = {field_name: [{"id": other_viewer.id}]}
-        self.linkedresource_handler.update_resource(map, field_name, payload_data, self.context, self.errors)
-        self.assertEqual([viewer_link], list(LinkedResource.objects.filter(source=map)))
-        self.assertIn(field_name, self.errors)
-
-        # a viewer is a regular target for the other resources
-        self.linkedresource_handler.update_resource(self.resource, field_name, payload_data, self.context, {})
-        self.assertTrue(LinkedResource.objects.filter(source=self.resource, target=other_viewer).exists())
+        self.assertCountEqual(others, links)
+        self.assertEqual({}, self.errors)
 
     # Tests for the DOI handler
     def test_doi_handler_update_schema(self):

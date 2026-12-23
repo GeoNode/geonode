@@ -34,6 +34,7 @@ from rest_framework.test import APITestCase
 from geonode.metadata.handlers.multilang import MultiLangHandler
 from geonode.metadata.settings import MODEL_SCHEMA
 from geonode.metadata.manager import metadata_manager, CACHE_KEY_SCHEMA
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE
 from geonode.metadata.handlers.meta import CleanupHandler
 from geonode.metadata.api.views import (
     ProfileAutocomplete,
@@ -1257,3 +1258,35 @@ class CleanupHandlerTests(TestCase):
         self.assertEqual(instance["title_multilang_en"], "Hello")
         self.assertEqual(instance["title"], "Hello")
         self.assertIn("Sanitized potentially unsafe metadata field 'title_multilang_en'", "\n".join(cm.output))
+
+
+class CopyContextTests(TestCase):
+    def setUp(self):
+        i18nCache.clear()
+        self.owner = get_user_model().objects.create_user("copy_owner", "copy_owner@fakemail.com", "copy_owner_pwd")
+        self.user = get_user_model().objects.create_user("copy_user", "copy_user@fakemail.com", "copy_user_pwd")
+        self.source = ResourceBase.objects.create(
+            title="Source", abstract="An abstract", doi="10.1234/source", uuid=str(uuid4()), owner=self.owner
+        )
+        self.clone = ResourceBase.objects.create(title="Clone", uuid=str(uuid4()), owner=self.user)
+
+    def _store(self, **context):
+        return metadata_manager.update_schema_instance_partial(
+            self.clone, metadata_manager.build_schema_instance(self.source), self.user, context=context
+        )
+
+    def test_the_clone_keeps_its_own_uuid_owner_and_has_no_doi(self):
+        uuid = self.clone.uuid
+        self.assertEqual({}, self._store(**{CONTEXT_COPY_SOURCE: self.source}))
+        self.clone.refresh_from_db()
+        self.assertEqual("An abstract", self.clone.abstract)
+        self.assertEqual(uuid, self.clone.uuid)
+        self.assertEqual(self.user, self.clone.owner)
+        self.assertIsNone(self.clone.doi)
+
+    def test_without_the_copy_source_the_doi_is_stored_as_it_is(self):
+        instance = metadata_manager.build_schema_instance(self.source)
+        instance["uuid"] = self.clone.uuid
+        metadata_manager.update_schema_instance_partial(self.clone, instance, self.user)
+        self.clone.refresh_from_db()
+        self.assertEqual("10.1234/source", self.clone.doi)

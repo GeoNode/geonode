@@ -25,7 +25,7 @@ classifiers = [
 # Core dependencies (consolidated from requirements.txt)
 dependencies = [
     "Pillow==13.0.0",
-    "lxml==6.1.3",
+    "lxml==6.2.1",
     "psycopg2==2.9.13",
     "Django==5.2.20",
 
@@ -53,7 +53,7 @@ dependencies = [
     "django-markdownify==0.9.5",
     "django-mptt==0.16.0",
     "django-treebeard==4.7.1",
-    "django-guardian<3.5.3",
+    "django-guardian<3.5.4",
     "django-downloadview==2.4.0",
     "django-polymorphic==4.11.6",
     "django-tastypie<0.15.0",
@@ -140,7 +140,7 @@ dependencies = [
     "flaky==3.8.1",
     "selenium>=4.15.1,<5.0.0",
     # Security and audit
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     # dependency for XLSX handler
     "python-calamine==0.7.0",
     "python-magic==0.4.27",

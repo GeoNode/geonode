@@ -25,7 +25,7 @@ from rest_framework.reverse import reverse
 from django.utils.translation import gettext as _
 
 from geonode.base.models import TopicCategory, License, RestrictionCodeType, SpatialRepresentationType
-from geonode.metadata.handlers.abstract import MetadataHandler
+from geonode.metadata.handlers.abstract import CONTEXT_COPY_SOURCE, MetadataHandler
 from geonode.metadata.settings import JSONSCHEMA_BASE
 from geonode.base.enumerations import ALL_LANGUAGES, UPDATE_FREQUENCIES
 
@@ -210,6 +210,11 @@ class BaseHandler(MetadataHandler):
                 SUBHANDLERS[property_name].update_subschema(subschema, lang)
 
         return jsonschema
+
+    def pre_deserialization(self, resource, jsonschema, instance, partial, context):
+        if context.get(CONTEXT_COPY_SOURCE):
+            # a clone has its own identity
+            instance["uuid"] = resource.uuid
 
     def get_jsonschema_instance(self, resource, field_name, context, errors, lang=None):
         field_value = getattr(resource, field_name)

@@ -4212,25 +4212,35 @@ class TestApiLinkedResources(GeoNodeBaseTestSupport):
         url = reverse("base-resources-linked_resources", args=[self.doc.id])
         self.client.force_login(get_user_model().objects.get(username="admin"))
 
-        for relation_type in ("clone_of", "uses", "invalid"):
+        for relation_type in ("clone_of", "uses", "metadata_schema", "", ["related"], "x" * 256):
             response = self.client.post(
                 url, data={"target": [self.map.id], "relation_type": relation_type}, content_type="application/json"
             )
             self.assertEqual(response.status_code, 400)
         self.assertFalse(LinkedResource.objects.filter(source_id=self.doc.id).exists())
 
-        response = self.client.post(
-            url, data={"target": [self.map.id], "relation_type": "related"}, content_type="application/json"
-        )
+    def test_linked_resource_custom_relation_type(self):
+        url = reverse("base-resources-linked_resources", args=[self.doc.id])
+        self.client.force_login(get_user_model().objects.get(username="admin"))
+        links = LinkedResource.objects.filter(source_id=self.doc.id)
+
+        response = self.client.post(url, data={"target": [self.map.id]}, content_type="application/json")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual("related", LinkedResource.objects.get(source_id=self.doc.id).relation_type)
+        data = {"target": [self.map.id], "relation_type": "custom"}
+        response = self.client.post(url, data=data, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertSetEqual({"related", "custom"}, set(links.values_list("relation_type", flat=True)))
+
+        response = self.client.delete(url, data=data, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(["related"], list(links.values_list("relation_type", flat=True)))
 
     def test_delete_linked_resource_keeps_system_relations(self):
         url = reverse("base-resources-linked_resources", args=[self.doc.id])
         self.client.force_login(get_user_model().objects.get(username="admin"))
 
         clone_of = LinkedResource.objects.create(
-            source_id=self.doc.id, target_id=self.map.id, relation_type=LinkedResource.RelationType.CLONE_OF
+            source_id=self.doc.id, target_id=self.map.id, relation_type=LinkedResource.CLONE_OF
         )
 
         response = self.client.delete(url, data={"target": [self.map.id]}, content_type="application/json")
@@ -4240,7 +4250,7 @@ class TestApiLinkedResources(GeoNodeBaseTestSupport):
     def test_linked_resource_is_unique_per_relation_type(self):
         LinkedResource.objects.create(source_id=self.doc.id, target_id=self.map.id)
         LinkedResource.objects.create(
-            source_id=self.doc.id, target_id=self.map.id, relation_type=LinkedResource.RelationType.CLONE_OF
+            source_id=self.doc.id, target_id=self.map.id, relation_type=LinkedResource.CLONE_OF
         )
         with self.assertRaises(IntegrityError), transaction.atomic():
             LinkedResource.objects.create(source_id=self.doc.id, target_id=self.map.id)

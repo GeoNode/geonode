@@ -996,11 +996,14 @@ The response groups the links by direction: `linked_to` lists the resources this
 }
 ```
 
-Each link carries a `relation_type`, to be read as `<source> <relation_type> <target>`:
+Each link carries a `relation_type`, to be read as `<source> <relation_type> <target>`.
+It is a free string, each application reads and writes the links of its own relation types.
+GeoNode uses the following ones:
 
 | `relation_type` | Meaning | Managed by |
 |---|---|---|
-| `related` | the source is related to the target | users, from the metadata editor or this API |
+| `related` | generic link, the default of this API | API clients |
+| `metadata_schema` | generic link managed by the metadata schema | users, from the metadata editor |
 | `uses` | the source uses the target (a `Map` and its `Datasets`) | GeoNode, derived from the map layers |
 | `clone_of` | the source is a clone of the target | GeoNode, set when a resource is cloned |
 
@@ -1021,8 +1024,8 @@ response = requests.request("GET", url)
 ```
 
 Links can be created with `POST` and removed with `DELETE` on the same endpoint, passing the list of target ids.
-Only `related` links can be created or removed, the other relation types are managed by GeoNode and are rejected
-with status code `400`.
+The optional `relation_type` defaults to `related`. `metadata_schema`, `uses` and `clone_of` can't be written
+through this endpoint and are rejected with status code `400`.
 
 ```python
 import requests
@@ -1031,7 +1034,7 @@ url = "https://development.demo.geonode.org/api/v2/resources/{pk}/linked_resourc
 headers = {
     'Authorization': 'Basic dXNlcjpwYXNzd29yZA=='
 }
-response = requests.request("POST", url, headers=headers, json={"target": [4257, 4440]})
+response = requests.request("POST", url, headers=headers, json={"target": [4257, 4440], "relation_type": "related"})
 ```
 
 ## Assets
