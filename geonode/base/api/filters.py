@@ -141,7 +141,7 @@ class AdvertisedFilter(BaseFilterBackend):
         # if superuser, all resources will be visible, otherwise only the advertised one and
         # the resource which the user is owner will be returned
 
-        if getattr(view, "action", None) == "retrieve":
+        if getattr(view, "detail", False):
             return queryset
 
         user = request.user

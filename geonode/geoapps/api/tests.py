@@ -112,6 +112,62 @@ class GeoAppsApiTests(APITestCase):
 
         GeoApp.objects.update(advertised=True)
 
+    def _make_unadvertised_and_share(self):
+        """
+        Makes gep_app unadvertised, as map viewers are, and gives norman edit permissions and a new user view-only permissions on it.
+        """
+        self.gep_app.advertised = False
+        self.gep_app.save()
+        view_only_user = get_user_model().objects.create_user(username="viewonly", password="viewonly")
+        self.gep_app.set_permissions(
+            {
+                "users": {
+                    self.norman.username: ["view_resourcebase", "change_resourcebase"],
+                    view_only_user.username: ["view_resourcebase"],
+                },
+                "groups": {},
+            }
+        )
+        return view_only_user
+
+    def test_unadvertised_geoapp_can_be_updated_by_non_owner_with_perms(self):
+        """
+        A non-owner with edit/manage permissions on an unadvertised GeoApp must be able
+        to update it: the advertised filter must not hide it on detail routes.
+        """
+        self._make_unadvertised_and_share()
+        url = reverse("geoapps-detail", kwargs={"pk": self.gep_app.pk})
+        data = {"blob": {"test_data": {"test": ["updated_by_manager"]}}}
+
+        self.assertTrue(self.client.login(username="norman", password="norman"))
+        response = self.client.get(url, format="json")
+        self.assertEqual(response.status_code, 200)
+        response = self.client.patch(f"{url}?include[]=data", data=json.dumps(data), content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+
+        self.gep_app.refresh_from_db()
+        self.assertEqual(self.gep_app.blob, {"test_data": {"test": ["updated_by_manager"]}})
+        # the update must not change the owner
+        self.assertEqual(self.gep_app.owner, self.bobby)
+
+    def test_unadvertised_geoapp_cannot_be_updated_with_view_only_perms(self):
+        """
+        Skipping the advertised filter on detail routes must not bypass permissions:
+        a view-only user can read an unadvertised GeoApp but gets a 403 on update.
+        """
+        self._make_unadvertised_and_share()
+        url = reverse("geoapps-detail", kwargs={"pk": self.gep_app.pk})
+        data = {"blob": {"test_data": {"test": ["updated_by_viewer"]}}}
+
+        self.assertTrue(self.client.login(username="viewonly", password="viewonly"))
+        response = self.client.get(url, format="json")
+        self.assertEqual(response.status_code, 200)
+        response = self.client.patch(url, data=json.dumps(data), content_type="application/json")
+        self.assertEqual(response.status_code, 403)
+
+        self.gep_app.refresh_from_db()
+        self.assertNotEqual(self.gep_app.blob, {"test_data": {"test": ["updated_by_viewer"]}})
+
     def test_geoapps_crud(self):
         """
         Ensure we can create/update GeoApps.
