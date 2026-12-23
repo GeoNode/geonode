@@ -798,6 +798,21 @@ class DatasetsApiTests(APITestCase):
         self.assertEqual(500, response.status_code)
         manager.update.assert_not_called()
 
+    @patch("geonode.layers.api.views.resource_manager_registry")
+    def test_timeseries_put_without_enabled(self, mock_registry):
+        dataset, date_attribute = self._create_time_dataset("ts_put_no_enabled")
+        manager = mock_registry.get_for_instance.return_value
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)),
+            data={"has_time": True, "attribute": date_attribute.pk},
+            format="json",
+        )
+
+        self.assertEqual(400, response.status_code)
+        manager.exec.assert_not_called()
+
     def test_timeseries_put_not_supported(self):
         dataset, _ = self._create_time_dataset("ts_put_not_supported", with_date_attribute=False)
         self.client.login(username="admin", password="admin")

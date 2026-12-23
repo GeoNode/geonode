@@ -227,7 +227,7 @@ class DatasetTimeSeriesSerializer(serializers.Serializer):
         else:
             choices = [(None, "-----")]
 
-    enabled = serializers.BooleanField(default=False)
+    enabled = serializers.BooleanField(required=True)
     attribute = serializers.ChoiceField(choices=[], required=False, allow_null=True, default=None)
     end_attribute = serializers.ChoiceField(choices=[], required=False, allow_null=True, default=None)
     presentation = serializers.ChoiceField(

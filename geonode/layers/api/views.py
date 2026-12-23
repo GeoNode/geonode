@@ -252,7 +252,7 @@ class DatasetViewSet(ApiPresetsInitializer, MultiLangViewMixin, DynamicModelView
         serializer = DatasetTimeSeriesSerializer(data=request.data, context={"layer": layer})
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        enabled = data.get("enabled", False)
+        enabled = data["enabled"]
 
         start_attr = layer.attributes.get(pk=data["attribute"]).attribute if data.get("attribute") else None
         end_attr = layer.attributes.get(pk=data["end_attribute"]).attribute if data.get("end_attribute") else None
