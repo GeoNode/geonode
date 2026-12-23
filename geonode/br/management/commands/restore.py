@@ -716,7 +716,10 @@ class Command(BaseCommand):
         if config.gs_dump_vector_data:
             logger.info("*** Restore vector data")
 
-            gs_data_folder = os.path.join(target_folder, "gs_data_dir", "geonode")
+            gs_data_folder = os.path.join(target_folder, "geonode_backup", "vector")
+            if not os.path.exists(gs_data_folder):
+                gs_data_folder = os.path.join(target_folder, "gs_data_dir", "geonode")
+                logger.info(f'Vector dump folder not found, checking legacy location "{gs_data_folder}"')
             if not os.path.exists(gs_data_folder):
                 logger.info(f'Skipping vector data restore: directory "{gs_data_folder}" not found')
                 return
