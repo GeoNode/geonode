@@ -157,6 +157,10 @@ class Dataset(ResourceBase):
 
     @property
     def supports_time(self):
+        from geonode.resource.utils import is_remote_resource
+
+        if is_remote_resource(self):
+            return False
         valid_attributes = self.get_choices
         # check if the layer object if a vector and
         # includes valid_attributes

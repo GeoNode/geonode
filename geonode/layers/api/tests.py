@@ -30,6 +30,7 @@ from rest_framework.test import APITestCase
 
 from guardian.shortcuts import assign_perm, get_anonymous_user
 
+from geonode.base.enumerations import SOURCE_TYPE_REMOTE
 from geonode.base.models import Link
 from geonode.base.populate_test_data import create_models, create_single_dataset
 from geonode.layers.models import Attribute, Dataset
@@ -700,6 +701,32 @@ class DatasetsApiTests(APITestCase):
 
         self.assertEqual(200, response.status_code)
         self.assertEqual({"supports_time": False}, response.json())
+
+    def test_timeseries_get_remote_not_supported(self):
+        dataset, _ = self._create_time_dataset("ts_get_remote")
+        Dataset.objects.filter(pk=dataset.pk).update(sourcetype=SOURCE_TYPE_REMOTE)
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.get(reverse("datasets-timeseries", args=(dataset.id,)))
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual({"supports_time": False}, response.json())
+
+    @patch("geonode.layers.api.views.resource_manager_registry")
+    def test_timeseries_put_remote_not_supported(self, mock_registry):
+        dataset, date_attribute = self._create_time_dataset("ts_put_remote")
+        Dataset.objects.filter(pk=dataset.pk).update(sourcetype=SOURCE_TYPE_REMOTE)
+        manager = mock_registry.get_for_instance.return_value
+        self.client.login(username="admin", password="admin")
+
+        response = self.client.put(
+            reverse("datasets-timeseries", args=(dataset.id,)),
+            data={"enabled": True, "attribute": date_attribute.pk},
+            format="json",
+        )
+
+        self.assertEqual(400, response.status_code)
+        manager.exec.assert_not_called()
 
     @patch("geonode.layers.api.views.get_time_info")
     def test_timeseries_get_disabled(self, mock_get_time_info):
