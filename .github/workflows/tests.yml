@@ -82,7 +82,7 @@ jobs:
     with:
       suite_name: "REST API Tests"
       test_command: >
-        ./test.sh geonode.api.tests geonode.base.api.tests geonode.layers.api.tests
+        ./test.sh geonode.api.tests geonode.api.v3.tests geonode.base.api.tests geonode.layers.api.tests
         geonode.maps.api.tests geonode.documents.api.tests geonode.geoapps.api.tests --duration=30 --failfast
 
   csw:
