@@ -1,27 +1,34 @@
 name: Backport
 on:
-  pull_request_target:
+  pull_request:
     types:
       - closed
       - labeled
+
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
   backport:
     name: Backport
     runs-on: ubuntu-latest
-    # Only react to merged PRs for security reasons.
-    # See https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#pull_request_target.
+    # Only react to merged PRs carrying a "backport <branch>" label.
+    # Runs on pull_request, so GITHUB_TOKEN is read-only for PRs from forks
+    # and the backport fails for them.
     if: >
       github.event.pull_request.merged
+      && contains(toJSON(github.event.pull_request.labels.*.name), '"backport ')
       && (
         github.event.action == 'closed'
         || (
           github.event.action == 'labeled'
-          && contains(github.event.label.name, 'backport')
+          && startsWith(github.event.label.name, 'backport ')
         )
       )
     steps:
-      - name: Backporting
-        uses: tibdex/backport@v2
+      - uses: actions/checkout@v6
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.pull_request.base.ref }}
+      - name: Create backport pull requests
+        uses: korthout/backport-action@v5
