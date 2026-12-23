@@ -183,3 +183,57 @@ class MetadataI18NTests(GeoNodeBaseTestSupport):
 
         self.assertEqual("key1_en_v2", labels_en.get("key1"))
         self.assertEqual("key1_it_v2", labels_it.get("key1"))
+
+
+class I18nCacheLangValidationTests(GeoNodeBaseTestSupport):
+
+    def setUp(self):
+        i18nCache.clear()
+        self.tid = Thesaurus.objects.create(
+            title="Lang validation thesaurus",
+            identifier=I18N_THESAURUS_IDENTIFIER,
+        ).id
+
+    def tearDown(self):
+        super().tearDown()
+
+    def _thesaurus_date(self):
+        return Thesaurus.objects.filter(id=self.tid).values_list("date", flat=True).first()
+
+    def test_set_valid_lang_accepted(self):
+        date = self._thesaurus_date()
+        result = i18nCache.set("en", "test_key", {"data": 1}, date)
+        self.assertTrue(result)
+        _, cached = i18nCache.get_entry("en", "test_key")
+        self.assertEqual({"data": 1}, cached)
+
+    def test_set_invalid_lang_rejected(self):
+        date = self._thesaurus_date()
+        result = i18nCache.set("xx-invalid", "test_key", {"data": 1}, date)
+        self.assertFalse(result)
+        _, cached = i18nCache.get_entry("xx-invalid", "test_key")
+        self.assertIsNone(cached)
+
+    def test_set_empty_string_lang_rejected(self):
+        date = self._thesaurus_date()
+        result = i18nCache.set("", "test_key", {"data": 1}, date)
+        self.assertFalse(result)
+        _, cached = i18nCache.get_entry("", "test_key")
+        self.assertIsNone(cached)
+
+    def test_set_none_string_rejected(self):
+        # metadata_manager.get_schema() calls str(lang), so None becomes "None"
+        date = self._thesaurus_date()
+        result = i18nCache.set("None", "test_key", {"data": 1}, date)
+        self.assertFalse(result)
+        _, cached = i18nCache.get_entry("None", "test_key")
+        self.assertIsNone(cached)
+
+    def test_set_invalid_lang_does_not_pollute_cache(self):
+        date = self._thesaurus_date()
+        i18nCache.set("en", "test_key", {"en_data": True}, date)
+        i18nCache.set("zz-bogus", "test_key", {"bogus_data": True}, date)
+        _, cached_en = i18nCache.get_entry("en", "test_key")
+        _, cached_bogus = i18nCache.get_entry("zz-bogus", "test_key")
+        self.assertEqual({"en_data": True}, cached_en)
+        self.assertIsNone(cached_bogus)
