@@ -1084,34 +1084,28 @@ class BaseVectorFileHandler(BaseHandler):
         # copy() only relinks GeoNode-side data, the GIS backend still needs its own style
         self.handle_sld_file(new_resource, _exec)
 
-        if resource.dataset.has_time is True:
+        time_info = None
+        try:
+            time_info = get_time_info(resource.dataset)
+        except Exception as e:
+            logger.warning(f"Could not read the time configuration of {resource.dataset.alternate}: {e}")
 
-            new_resource.has_time = True
-            new_resource.save()
-
-            time_info = None
-            try:
-                time_info = get_time_info(resource.dataset)
-            except ValueError as e:
-                logger.info(f"Failed to retrieve time information: {e}")
-
+        if time_info and time_info.get("enabled"):
+            source = resource.dataset
             time_info["attribute"] = (
-                resource.dataset.attributes.get(pk=time_info.get("attribute")).attribute
-                if time_info.get("attribute")
-                else None
+                source.attributes.get(pk=time_info["attribute"]).attribute if time_info.get("attribute") else None
             )
             time_info["end_attribute"] = (
-                resource.dataset.attributes.get(pk=time_info.get("end_attribute")).attribute
+                source.attributes.get(pk=time_info["end_attribute"]).attribute
                 if time_info.get("end_attribute")
                 else None
             )
-
-            resource_manager_registry.get_for_instance(new_resource).exec(
-                "set_time_info",
-                None,
-                instance=new_resource,
-                time_info=time_info,
-            )
+            try:
+                resource_manager_registry.get_for_instance(new_resource).exec(
+                    "set_time_info", None, instance=new_resource, time_info=time_info
+                )
+            except Exception as e:
+                logger.warning(f"Could not copy the time configuration to {new_resource.alternate}: {e}")
 
         new_resource.refresh_from_db()
 

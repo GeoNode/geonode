@@ -236,17 +236,10 @@ def facets(context):
 
         count_dict = dict(counts_array)
 
-        vector_time_series = (
-            layers.exclude(has_time=False).filter(subtype="vector").values("subtype").annotate(count=Count("subtype"))
-        )
-
-        if vector_time_series:
-            count_dict["vectorTimeSeries"] = vector_time_series[0]["count"]
-
         facets = {
             "raster": count_dict.get("raster", 0),
             "vector": count_dict.get("vector", 0),
-            "vector_time": count_dict.get("vectorTimeSeries", 0),
+            "vector_time": count_dict.get("vector_time", 0),
             "remote": count_dict.get("remote", 0),
             "wms": count_dict.get("wmsStore", 0),
         }

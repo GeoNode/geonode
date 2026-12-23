@@ -21,11 +21,6 @@
               <p class="item-meta">
                   <span class="item-category">{{ item.category__gn_description }}</span><br>
                   <span class="item-category" ng-if="item.group"><a href="{{ item.site_url }}groups/group/{{ item.group }}/activity/"><i class="fa fa-group" aria-hidden="true" style="margin-right: 8px;"></i>{{ item.group_name }}</a><br></span>
-                  <span class="item-category" ng-if="item.has_time">
-                    {% endverbatim %}
-                    <i class="fa fa-clock-o" aria-hidden="true" style="margin-right: 8px;"></i>{% trans "Temporal Serie" %}<br>
-                    {% verbatim %}
-                  </span>
               </p>
               <h4>
                   <i ng-if="item.store_type == 'remote'" title="Remote Service" class="fa fa-external-link fa-1" style="vertical-align:  middle;padding-right: 10px;"></i>

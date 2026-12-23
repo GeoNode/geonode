@@ -128,7 +128,6 @@ class Dataset(ResourceBase):
     )
 
     is_mosaic = models.BooleanField(_("Is mosaic?"), default=False)
-    has_time = models.BooleanField(_("Has time?"), default=False)
     has_elevation = models.BooleanField(_("Has elevation?"), default=False)
     time_regex = models.CharField(_("Time regex"), max_length=128, null=True, blank=True, choices=TIME_REGEX)
     elevation_regex = models.CharField(_("Elevation regex"), max_length=128, null=True, blank=True)
@@ -158,6 +157,10 @@ class Dataset(ResourceBase):
 
     @property
     def supports_time(self):
+        from geonode.resource.utils import is_remote_resource
+
+        if is_remote_resource(self):
+            return False
         valid_attributes = self.get_choices
         # check if the layer object if a vector and
         # includes valid_attributes
