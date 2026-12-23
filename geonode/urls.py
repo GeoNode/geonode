@@ -37,13 +37,14 @@ from . import views
 from . import version
 
 from geonode.api.urls import api, router
-from geonode.api.views import verify_token, roles, users, admin_role
+from geonode.api.views import verify_token
 
 from geonode import geoserver
 from geonode.utils import check_ogc_backend
 from geonode.base import register_url_event
 from .people.views import CustomSignupView, CustomLoginView, set_session_language
 from oauth2_provider.urls import app_name as oauth2_app_name, base_urlpatterns, oidc_urlpatterns
+from geonode.base.oauth2_introspect import GeoNodeIntrospectTokenView
 
 admin.autodiscover()
 
@@ -111,12 +112,11 @@ urlpatterns = [
         name="moderator_needed",
     ),
     # OAuth2/OIDC Provider
+    # Overrides the stock introspect endpoint with one that also returns `groups`,
+    # needed by GeoServer's opaque-token role resolution.
+    re_path(r"^o/introspect/$", GeoNodeIntrospectTokenView.as_view(), name="introspect"),
     re_path(r"^o/", include((base_urlpatterns + oidc_urlpatterns, oauth2_app_name), namespace="oauth2_provider")),
     re_path(r"^api/o/v4/tokeninfo", verify_token, name="tokeninfo"),
-    # Api Views
-    re_path(r"^api/roles", roles, name="roles"),
-    re_path(r"^api/adminRole", admin_role, name="adminRole"),
-    re_path(r"^api/users", users, name="users"),
     re_path(
         r"api/v2/resources/(?P<pk>\w+)/copy",
         ResourceImporter.as_view({"put": "copy"}),

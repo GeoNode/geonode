@@ -276,9 +276,6 @@ In this case Redis is also used as the backend for the ``default``, ``resources`
 '/static/*',
 '/o/*',
 '/api/o/*',
-'/api/roles',
-'/api/adminRole',
-'/api/users',
 '/api/layers',)
 ```
 

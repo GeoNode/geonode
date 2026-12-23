@@ -80,12 +80,6 @@ Internal port for the GeoServer (``geoserver``) Docker container.
 
 Public URL of the ``nginx`` service. This value must match GeoNode's ``SITEURL`` setting.
 
-**OAUTH2_API_KEY**
-
-- Default: ``(empty)``
-
-Optional API key for the communication between GeoServer and GeoNode OAuth2 services.
-
 **OAUTH2_CLIENT_ID**
 
 - Default: ``(empty)``
