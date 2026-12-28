@@ -18,7 +18,9 @@ def organize_files_by_ext(input_data, kind="dataset"):
     for _file in sorted_files:
         if not zipfile.is_zipfile(str(_file)):
             if any([_file.name.endswith(_ext) for _ext in base_file_choices]):
-                file_paths["base_file"] = Path(str(_file))
+                # tileset.json is the root of a 3D Tiles archive: the other .json files are sub-tilesets
+                if "base_file" not in file_paths or file_paths["base_file"].name != "tileset.json":
+                    file_paths["base_file"] = Path(str(_file))
             ext = _file.name.split(".")[-1]
             if f"{ext}_file" in file_paths:
                 existing = file_paths[f"{ext}_file"]
