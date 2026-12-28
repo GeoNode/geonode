@@ -53,6 +53,15 @@ class TestOrganizeFilesByExt(SimpleTestCase):
         actual = organize_files_by_ext([self.sample_file], kind="document")
         self.assertEqual(self.sample_file, str(actual["base_file"]))
 
+    def test_organize_files_by_ext_picks_the_root_tileset_as_base_file(self):
+        files = [os.path.join(self.tmp_dir, name) for name in ("a.json", "tileset.json", "tileset_4_8_7.json")]
+        for path in files:
+            with open(path, "w") as f:
+                f.write("{}")
+        actual = organize_files_by_ext(files, kind="dataset")
+        self.assertEqual(files[1], str(actual["base_file"]))
+        self.assertCountEqual(files, [str(path) for path in actual["json_file"]])
+
 
 @override_settings(AWS_STORAGE_BUCKET_NAME="my-bucket-name")
 class TestAwsStorageManager(SimpleTestCase):
