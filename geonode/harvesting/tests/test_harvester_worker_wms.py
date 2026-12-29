@@ -18,6 +18,7 @@
 #########################################################################
 from unittest import mock
 
+import requests
 from django.test import TestCase
 
 from geonode.base.models import Link
@@ -57,6 +58,14 @@ class WmsModuleTestCase(GeoNodeBaseSimpleTestSupport):
         with mock.patch.object(worker, "_get_data", return_value=data):
             harvested = worker.get_resource(harvestable_resource)
         self.assertIsNone(harvested.resource_descriptor.additional_parameters["store"])
+
+    @mock.patch("geonode.services.models.Service")
+    def test_check_availability_times_out(self, mock_service):
+        mock_service.objects.filter.return_value.select_related.return_value.first.return_value = None
+        worker = wms.OgcWmsHarvester("https://example.com/wms", 1)
+        with mock.patch.object(worker.http_session, "get", side_effect=requests.ReadTimeout) as mock_get:
+            self.assertFalse(worker.check_availability(timeout_seconds=3))
+        self.assertEqual(mock_get.call_args.kwargs["timeout"], 3)
 
 
 class WmsWfsLinkTestCase(TestCase):
