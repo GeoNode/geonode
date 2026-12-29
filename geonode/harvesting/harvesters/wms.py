@@ -191,7 +191,9 @@ class OgcWmsHarvester(base.BaseHarvesterWorker):
             logger.exception(e)
         return ogc_wms_url
 
-    def wms_call(self, kind="GetCapabilities", override_version=None, additional_params={}) -> requests.Response:
+    def wms_call(
+        self, kind="GetCapabilities", override_version=None, additional_params={}, timeout=None
+    ) -> requests.Response:
         params = self._base_wms_parameters.copy()
         params.update(
             {
@@ -221,7 +223,7 @@ class OgcWmsHarvester(base.BaseHarvesterWorker):
             basic_auth = auth_handler_registry.build(service.auth_config).get_request_auth()
 
         response = self.http_session.get(
-            self.get_ogc_wms_url(wms_url, version=_version), params=params, auth=basic_auth
+            self.get_ogc_wms_url(wms_url, version=_version), params=params, auth=basic_auth, timeout=timeout
         )
         response.raise_for_status()
         return response
@@ -257,8 +259,8 @@ class OgcWmsHarvester(base.BaseHarvesterWorker):
 
     def check_availability(self, timeout_seconds: typing.Optional[int] = 5) -> bool:
         try:
-            response = self.wms_call()
-        except (requests.HTTPError, requests.ConnectionError):
+            response = self.wms_call(timeout=timeout_seconds)
+        except (requests.HTTPError, requests.ConnectionError, requests.Timeout):
             result = False
         else:
             try:
